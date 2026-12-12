@@ -1,13 +1,6 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-</head>
-<body>
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
-<title>Capacity Plan Simulation (Test)</title>
+<title>Capacity Plan Simulation</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -51,6 +44,7 @@ td.ok{background:var(--ok-soft);color:var(--ok)}td.nocap{background:var(--over);
 input.in{width:72px;font:inherit;text-align:center;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--fg)}
 select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--fg)}
 .note{font-size:12.5px;color:var(--muted);margin-top:8px}
+.info{margin-top:16px;font-size:13px;line-height:1.55}.info summary{cursor:pointer}.infol{margin:10px 0 0;padding-left:20px;color:var(--fg)}.infol li{margin:6px 0}
 .empty{padding:20px;text-align:center;color:var(--muted)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
@@ -84,7 +78,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 .toprow .hv{text-align:end;font-variant-numeric:tabular-nums}.toprow .pc{text-align:end;color:var(--muted);font-variant-numeric:tabular-nums}
 </style>
 
-<h1>Capacity Plan Simulation <span style="font-size:13px;font-weight:600;color:var(--muted)">(Test version)</span></h1>
+<h1>Capacity Plan Simulation</h1>
 <div class="sub">Upload the source files, choose the period, then enter machines, workers, shifts and OEE per work center. Everything recalculates on each change.</div>
 <div style="margin:8px 0 0"><button type="button" id="exportBtn">Export report (Excel)</button></div>
 
@@ -97,6 +91,8 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <button role="tab" aria-selected="false" data-tab="avail">Availability</button>
   <button role="tab" aria-selected="false" data-tab="mdays">Man-days</button>
   <button role="tab" aria-selected="false" data-tab="bycat">Machine hours by category</button>
+  <button role="tab" aria-selected="false" data-tab="eu">EU</button>
+  <button role="tab" aria-selected="false" data-tab="teep">TEEP</button>
 </nav>
 
 <section class="panel on" id="p-inputs">
@@ -109,7 +105,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <div class="upc"><h3>Labor available (HR)</h3><div class="st" id="st-hr">Not uploaded. Optional: only the Labor category tab needs it.</div><input type="file" accept=".xlsx,.xlsm,.csv" data-up="hr"></div>
     </div>
     <div class="toolbar" style="margin:6px 0 0"><label>ACS components: divide BOM quantity by <input type="number" class="in" id="acsDiv" value="1" min="1" step="1" style="width:110px"></label></div>
-    <div class="note">ACS items (AC stand accessories) use the BOM quantity as it is by default, the same as the Excel file. Enter 1000 here only if a BOM quantity is per 1000 pieces of the parent.</div>
+    <div class="note">ACS items (AC stand accessories): the page sets this by itself when it reads the BOM. If the ACS quantities look like per 1000 pieces (as in the raw SAP export) it divides by 1000, otherwise by 1. Change it here only if you know better.</div>
     <div class="stats" id="stats"></div>
     <div class="note">Plan: a sheet with a "code", "Technical" or "Model No" column and 12 monthly columns. If the workbook has a "Total Plan" sheet it is used alone, otherwise all plan sheets are added. BOM: Material, Component and Component quantity. Routing: Material, Work Center and either Machine/Labor columns or SAP Activity Type / Standard Value pairs (first pair = labor, second = machine, in minutes per piece). Labor available (optional): an HR export with Cost Center, Work Contract and Position columns; only direct labor (مباشر) rows are counted. Without it every tab works except Labor category.</div>
   </div>
@@ -185,6 +181,15 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <h2 id="dT3"></h2>
     <div id="dTop"></div>
   </div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li>The dashboard shows the same numbers as the Machine capacity or Labor capacity tab (switch with the Machine / Labor buttons), for one work center and one month at a time.</li>
+      <li><b>Required</b> = machine (or labor) hours needed by the plan at that work center, including the OEE factor. <b>Available</b> = hours the work center can give in the month (see the Machine capacity and Labor capacity tabs).</li>
+      <li><b>Blue part of a column</b> = required hours that fit inside the available hours. <b>Red part</b> = required hours over the available hours (the excess). <b>Black line</b> = available hours. <b>Load %</b> = Required ÷ Available.</li>
+      <li><b>Model filter:</b> a model's required hours = its monthly plan quantity × the routing hours one finished unit needs at that work center (all its components, through the BOM) ÷ OEE. It is compared with the full available hours of the work center.</li>
+      <li>Click a month, a work center or a model to filter the other views. In Labor mode, hours are labor hours.</li>
+    </ul>
+  </details>
 </section>
 
 <section class="panel" id="p-mc">
@@ -195,6 +200,17 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   </div>
   <div class="tablewrap"><table id="mcTable"></table></div>
   <div class="note">Required = Σ(component qty × machine time) ÷ 60. Available = machines × shifts × shift hours × working days × OEE.</div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li><b>Demand per part:</b> each finished model's monthly plan is multiplied through the BOM (quantity of each component per parent, all levels) to give the monthly quantity of every component. ACS quantities are first divided by the ACS divisor (set in Inputs).</li>
+      <li><b>Required machine hours</b> (work center, month) = sum over the routing lines of that work center of [component quantity × machine minutes per piece ÷ 60] ÷ OEE. The routing gives two standard values per line: the first is labor minutes, the second is machine minutes.</li>
+      <li><b>OEE</b> is entered per work center in Inputs (100% = no loss). Dividing by OEE raises the required hours to cover losses.</li>
+      <li><b>Available machine hours</b> = machines × shifts × shift hours × working days of the month.</li>
+      <li><b>Working days</b> = days of the month minus Fridays and Saturdays minus the ticked holidays; you can override the number per month in Inputs.</li>
+      <li><b>Difference</b> = Available − Required (negative = short). <b>Load %</b> = Required ÷ Available: above 100% red (overloaded), 85–100% amber, below 85% green; 'no capacity' means hours are required but none are available.</li>
+      <li>The Total column and the Total block add the months of the chosen period (Inputs → Simulation period).</li>
+    </ul>
+  </details>
 </section>
 
 <section class="panel" id="p-lab">
@@ -205,6 +221,16 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   </div>
   <div class="tablewrap"><table id="labTable"></table></div>
   <div class="note">Required = Σ(component qty × labor time) ÷ 60 ÷ OEE. Available = workers × shift hours × working days. Shifts are not applied to labor.</div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li><b>Demand per part:</b> each finished model's monthly plan is multiplied through the BOM (quantity of each component per parent, all levels) to give the monthly quantity of every component. ACS quantities are first divided by the ACS divisor (set in Inputs).</li>
+      <li><b>Required labor hours</b> = sum over the routing lines of [component quantity × labor minutes per piece ÷ 60] ÷ OEE.</li>
+      <li><b>Available labor hours</b> = technicians on the work center × shift hours × working days of the month. Technicians is the total number of people (it is not multiplied by shifts).</li>
+      <li><b>Difference</b> and <b>Load %</b> work as in the Machine capacity tab.</li>
+      <li><b>People table (second table of each work center):</b> required people = required labor hours ÷ (shift hours × working days of the month); available people = available hours ÷ (shift hours × working days) = technicians; difference = available − required (negative = people short). The Total column uses the whole period.</li>
+      <li><b>Technicians per work center</b> come from the Inputs tab (see the Availability tab for how they are filled and changed).</li>
+    </ul>
+  </details>
 </section>
 
 <section class="panel" id="p-labcat">
@@ -219,15 +245,69 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <div class="card"><h2>Position classification</h2>
     <div class="note" style="margin:0 0 8px">Positions containing "Inspection" are counted as Inspection, everything else as Production. Change any position below and every table updates.</div>
     <div class="tablewrap"><table id="lcMap"></table></div></div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li>Source: the HR file. Only employees whose Work Contract is direct (مباشر) are counted; indirect staff are ignored.</li>
+      <li>Headcount is counted per cost center and per position.</li>
+      <li><b>Production or Inspection:</b> a position is Inspection when its name contains the word 'inspection', otherwise Production. You can change the category of any position in the Position classification table; the totals update.</li>
+      <li>This tab only appears filled when the HR file is uploaded. All other tabs work without it.</li>
+    </ul>
+  </details>
 </section>
 
 <section class="panel" id="p-avail">
   <div class="kpis" id="kpis"></div>
-  <div class="card"><h2>Machines: totals for the period</h2><div class="tablewrap"><table id="avMc"></table></div></div>
-  <div class="card"><h2>Labor: people required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Required people = required labor hours ÷ (shift hours × working days). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px">By work center (period)</h2><div class="tablewrap"><table id="avLabWc"></table></div></div>
+  <div id="avWarn" class="card" style="display:none;border-color:var(--over);color:var(--over)"></div>
+  <div class="card"><h2>Machines: hours required vs available</h2><div class="tablewrap"><table id="avMc"></table></div></div>
+  <div class="card"><h2>Labor: people required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Required people = required labor hours ÷ (shift hours × working days). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px" id="avLabT">Labor by work center: people required vs available</h2><div class="note" id="avLabN"></div><div class="tablewrap"><table id="avLabWc"></table></div><div id="avLabSum" class="note" style="font-size:13px;font-weight:600"></div></div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li><b>Machines (hours)</b>: the sum over all work centers of the required and available machine hours of the Machine capacity tab, per month and for the period.</li>
+      <li><b>Labor (people)</b>: required people = required labor hours ÷ (shift hours × working days); available people = technicians entered per work center. Months are shown one by one; the Period column is the average over the selected period (hours of the period ÷ (shift hours × working days of the period)).</li>
+      <li><b>By work center:</b> same average per work center. <b>Peak month</b> is the month of the period that needs the most people. <b>People needed (average, per period)</b> = average required people over the selected period, shown as a whole person per work center; the Total adds those rounded numbers.</li>
+      <li><b>Technicians per work center:</b> the HR file and the routing both carry the cost-center code, which links them. A cost center with one work center gives it the cost center's HR headcount. A cost center with several work centers is split between them by required labor hours (whole people, amber numbers) until you type your own numbers. You can also change a cost center's total. 'allocated X of N' in Inputs checks that the technicians add up to the cost center total.</li>
+      <li><b>Load %</b> = Required ÷ Available. A red box appears when a work center needs more people than the whole plant has, which usually means a wrong BOM quantity or routing time.</li>
+    </ul>
+  </details>
 </section>
 <section class="panel" id="p-bycat">
   <div id="catBlocks"></div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li>Same calculation as the Machine capacity tab (BOM explosion, routing machine minutes ÷ 60, ÷ OEE) but using the plan of one category at a time (the plan sheets or the category column).</li>
+      <li>Each block shows the required machine hours per work center and month for that category alone; the category blocks add up to the total required hours of the Machine capacity tab.</li>
+      <li>Tick or untick categories in Inputs → Categories to choose which plans count in all tabs.</li>
+    </ul>
+  </details>
+</section>
+<section class="panel" id="p-eu">
+  <div class="kpis" id="euK"></div>
+  <div class="card"><h2>EU: Equipment Utilization</h2>
+    <div class="note">EU = planned loading hours ÷ total calendar hours × 100. Planned loading hours are the required machine hours of the plan, including OEE, as in the Machine capacity tab. Calendar hours = machines × 24 × calendar days of the month, holidays and weekends included.</div>
+    <div class="tablewrap"><table id="euTable"></table></div></div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li><b>EU (Equipment Utilization)</b> = planned loading hours ÷ calendar hours.</li>
+      <li><b>Planned loading hours</b> = required machine hours of the plan including OEE (standard hours ÷ OEE), as in the Machine capacity tab.</li>
+      <li><b>Calendar hours</b> = machines × 24 × calendar days of the month (holidays and weekends count). Machines is entered per work center in Inputs.</li>
+      <li>Colours: above 100% red, 80–100% amber, below 80% green. The total row is the sum of hours over the sum of calendar hours, not an average of percentages.</li>
+      <li>TEEP is EU after taking away the planned maintenance and repair hours (see the TEEP tab).</li>
+    </ul>
+  </details>
+</section>
+<section class="panel" id="p-teep">
+  <div class="kpis" id="teepK"></div>
+  <div class="card"><h2>TEEP: Total Effective Equipment Performance</h2>
+    <div class="note">TEEP = (planned loading hours − maintenance and repair hours) ÷ total calendar hours × 100. Planned loading hours are the same as in the EU tab. Maintenance and repair hours = the Maintenance % of the work center (Inputs tab, default 3%) × its planned loading hours. Calendar hours = machines × 24 × calendar days of the month.</div>
+    <div class="tablewrap"><table id="teepTable"></table></div></div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li><b>TEEP (Total Effective Equipment Performance)</b> = (planned loading hours − maintenance hours) ÷ calendar hours = EU × (1 − Maintenance %).</li>
+      <li><b>Maintenance hours</b> = Maintenance % × planned loading hours of the work center. The Maintenance % is entered per work center in Inputs (starting value 3%); use the share of planned time your plant really spends on planned maintenance and repair.</li>
+      <li><b>Calendar hours</b> = machines × 24 × calendar days of the month, as in the EU tab.</li>
+      <li>Colours and totals work as in the EU tab.</li>
+    </ul>
+  </details>
 </section>
 <section class="panel" id="p-mdays">
   <div class="card"><h2>Man-days per shift per finished unit</h2>
@@ -235,6 +315,13 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <div class="note">Family columns show labor hours per finished unit (routing labor minutes × units per finished unit, ÷ 60). The total column is the sum of those hours divided by the hours per shift = man-days per shift.</div>
     <div class="tablewrap"><table id="mdTable"></table></div>
   </div>
+  <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
+    <ul class="infol">
+      <li>Family columns show labor hours per finished unit: routing labor minutes × units of the part needed per finished unit (through the BOM) ÷ 60, added per work-center family.</li>
+      <li><b>Man-days per shift</b> = total labor hours per unit ÷ labor hours per shift (set at the top of this tab).</li>
+      <li>It does not use machines, OEE or availability: it is the labor content of one finished unit.</li>
+    </ul>
+  </details>
 </section>
 
 <script>
@@ -251,8 +338,7 @@ const HOLIDAYS=[
  {d:'07-23',n:'July 23 Revolution',on:true},{d:'08-14',n:"Prophet's Birthday",on:true},{d:'10-07',n:'Armed Forces Day',on:true}
 ];
 // Fixed work-center master list (from the Capacity 2027 file, cancelled MO1 excluded). Always shown.
-const MASTER=[["CA1ASS01", "Caboly Assembly"], ["CO1ASS01", "ASSEMBLY L4"], ["CO1ASS02", "ASSEMBLY L2"], ["CO1ASS03", "ASSEMBLY L3"], ["CO1ASS04", "Tornado Cooker Assembly"], ["CO1DOR01", "GLUING INNER DOOR"], ["CO1DOR02", "GLUING OUTER DOOR"], ["CO1HOB01", "Hob Assy"], ["CO1HOD01", "HOOD Assy"], ["CO1NAM01", "ENAMEL"], ["CO1NAM03", "Enamel Pan Support"], ["CO1PIP01", "AL. PIPE STRAIGHTENING AND CUTTING"], ["CO1PIP02", "AL. PIPE BENDING"], ["CO1PIP03", "AL. PIPE ENDFORMING"], ["CO1PIP04", "STEEL PIPE BENDING"], ["CO1PIP05", "STEEL PIPE PUNCHING"], ["CO1PIP06", "STEEL PIPE ENDFORMING"], ["CO1PRN01", "FLAT SILK SCREEN"], ["CO1PRN02", "Round Silk Screen"], ["CO1PRN03", "ROUND SILK SCREEN"], ["CO1PRN04", "Metal flap + Spring"], ["CO1PRS01", "MECHANICAL PRESS"], ["CO1PRS02", "PROGRESSIVE PRESS"], ["CO1PRS03", "HYDRAULIC PRESS"], ["CO1PRS04", "Press 110 TON"], ["MW1ASS01", "MICROWAVE ASSEMBLY"], ["MW1ASS02", "Oven Assembly"], ["MW1CNC01", "CNC Forming Machine"], ["MW1ELE01", "Electrostatic MW"], ["MW1WEL01", "Welding Assembly line"], ["MW1WEL02", "Welding Assembly line"]];
-const WCNAME=Object.fromEntries(MASTER);
+const WCNAME={};   // work center names: filled from the uploaded files only (a 'WC' / 'Wc Name' sheet), never hard-coded
 const sum=a=>a.reduce((s,v)=>s+(v||0),0);
 const zeros=()=>Array(12).fill(0);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -261,11 +347,9 @@ const n1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('en-US',{maximumFractio
 const $=id=>document.getElementById(id);
 
 // ---------- state ----------
-const S={year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, wdOv:Array(12).fill(null)};
-// Default machines and workers taken from the Capacity 2027 file; edit freely.
-const DEFAULTS={"CA1ASS01": [1, 0], "CO1ASS01": [1, 107], "CO1ASS02": [0, 0], "CO1ASS03": [1, 0], "CO1ASS04": [1, 0], "CO1DOR01": [1, 2], "CO1DOR02": [1, 3], "CO1HOB01": [1, 0], "CO1HOD01": [1, 0], "CO1NAM01": [1, 17], "CO1NAM03": [1, 0], "CO1PIP01": [1, 1], "CO1PIP02": [2, 3], "CO1PIP03": [2, 4], "CO1PIP04": [2, 2], "CO1PIP05": [1, 2], "CO1PIP06": [1, 2], "CO1PRN01": [1, 3], "CO1PRN02": [2, 2], "CO1PRN03": [1, 0], "CO1PRN04": [1, 0], "CO1PRS01": [3, 20], "CO1PRS02": [3, 4], "CO1PRS03": [1, 5], "CO1PRS04": [3, 0], "MW1ASS01": [1, 42], "MW1ASS02": [1, 3], "MW1CNC01": [1, 2], "MW1ELE01": [2, 9], "MW1WEL01": [1, 3], "MW1WEL02": [1, 0]};
-MASTER.forEach(([c])=>{ const d=DEFAULTS[c]||[0,0]; S.wc[c]={mc:d[0],lb:d[1],sh:1,oee:1}; });
+const S={year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null)};
 const DATA={plan:null, bom:null, routing:null, hr:null};
+let POOL={}, LWCS=[], HRLINK=false;
 let COMP={}, REQM={}, REQL={}, WCS=[], WD=zeros(), WDCAL=zeros();
 
 // scope: which month indexes are included in the calculation
@@ -286,14 +370,14 @@ const sumS=arr=>scope().reduce((s,i)=>s+(arr[i]||0),0);
 const STORE_KEY='capacity_plan_sim_v3';
 function saveState(){
   try{
-    localStorage.setItem(STORE_KEY, JSON.stringify({year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,cats:S.cats,wdOv:S.wdOv,DATA}));
+    localStorage.setItem(STORE_KEY, JSON.stringify({year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,DATA}));
   }catch(e){ /* storage full or unavailable: keep working in memory */ }
 }
 function loadState(){
   try{
     const raw=localStorage.getItem(STORE_KEY); if(!raw) return;
     const st=JSON.parse(raw);
-    ['year','period','q','m','shiftH','acsDiv'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
+    ['year','period','q','m','shiftH','acsDiv','ccOv','techOv','ccN','wcNm'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
     if(Array.isArray(st.holOn) && st.holOn.length===HOLIDAYS.length) S.holOn=st.holOn;
     if(st.wc) Object.keys(st.wc).forEach(c=>{ S.wc[c]=st.wc[c]; });
     if(Array.isArray(st.cats)) S.cats=st.cats;
@@ -340,6 +424,11 @@ function parsePlan(wb){
     }
     found.push({name,byCat,year});
   }
+  const names={};
+  for(const name of wb.SheetNames){
+    if(!/^wc/i.test(name.trim())) continue;
+    sheetRows(wb,name).forEach(r=>{ const cells=(r||[]).map(txt).filter(Boolean); const i=cells.findIndex(x=>/^[A-Z0-9]{2,4}\d[A-Z]{2,4}\d{1,3}$/i.test(x)); if(i>=0 && cells[i+1]) names[cells[i].toUpperCase()]=cells[i+1]; });
+  }
   if(!found.length) return null;
   const total=found.find(f=>/total plan/i.test(f.name));
   const use=total? [total] : found;
@@ -348,7 +437,7 @@ function parsePlan(wb){
     const t=(byCat[cat]=byCat[cat]||{});
     Object.entries(codes).forEach(([k,v])=>{ t[k]=t[k]? t[k].map((x,i)=>x+v[i]) : v; });
   }));
-  return {byCat, plan:{}, sheets:use.map(f=>f.name), year:use[0].year, models:0};
+  return {byCat, plan:{}, sheets:use.map(f=>f.name), year:use[0].year, models:0, names};
 }
 // merge the plan of the selected categories only (S.cats)
 function mergeCats(byCat){
@@ -385,7 +474,12 @@ function parseBom(wb){
       if(cvf>=0 && cvt>=0){ const vf=r[cvf], vt=r[cvt]; if(vf instanceof Date && vf>new Date(2027,11,31)) continue; if(vt instanceof Date && vt<new Date(2027,0,1)) continue; }
       (bom[p]=bom[p]||[]).push({c,q}); lines++;
     }
-    if(lines) return {bom, lines, parents:Object.keys(bom).length, sheet:name};
+    if(lines){
+      const acs=[]; Object.values(bom).forEach(l=>l.forEach(x=>{ if(x.c.startsWith('ACS') && x.q>0) acs.push(x.q); }));
+      acs.sort((a,b)=>a-b);
+      const acsDiv = acs.length>=5 && acs[Math.floor(acs.length/2)]>=100 ? 1000 : 1;   // ACS quantities written per 1000 parents
+      return {bom, lines, parents:Object.keys(bom).length, sheet:name, acsDiv};
+    }
   }
   return null;
 }
@@ -396,7 +490,7 @@ function parseRouting(wb){
     const hi=findHeader(rows,h=>h.includes('Work Center')&&h.includes('Material')&&(h.includes('Activity Type')||(h.includes('Machine')&&h.includes('Labor'))));
     if(hi<0) continue;
     const hdr=rows[hi].map(txt);
-    const cm=hdr.indexOf('Material'), cw=hdr.indexOf('Work Center');
+    const cm=hdr.indexOf('Material'), cw=hdr.indexOf('Work Center'), ccx=hdr.indexOf('Cost Center');
     const ops=[];
     if(hdr.includes('Machine')&&hdr.includes('Labor')){
       const cmt=hdr.indexOf('Machine'), clt=hdr.indexOf('Labor');
@@ -410,7 +504,7 @@ function parseRouting(wb){
         if(cvt>=0 && r[cvt] instanceof Date && r[cvt]<new Date(2027,0,1)) continue;
         const lt=num(r[acts[0]+1]), mt=num(r[acts[1]+1]);
         if(lt==null||mt==null) continue;
-        ops.push({comp,wc,mt,lt});
+        ops.push({comp,wc,mt,lt,cc:ccx>=0?txt(r[ccx]):''});
       }
     }
     if(ops.length) return {ops, sheet:name};
@@ -433,12 +527,15 @@ async function handleUpload(kind,file){
     if(kind==='hr') res=parseHR(wb);
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
     DATA[kind]=res;
+    if(kind==='bom'){ S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
     if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+' (year '+res.year+')','ok');
-    if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')','ok');
+    if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')'+(res.acsDiv>1?'. ACS quantities look like per '+res.acsDiv+' pieces, so they are divided by '+res.acsDiv+' (see the setting below).':''),'ok');
     if(kind==='routing') setStatus(id,res.ops.length+' routing lines ('+res.sheet+')','ok');
     if(kind==='hr') setStatus(id,res.total+' direct employees from '+res.source,'ok');
   }catch(e){ DATA[kind]=null; setStatus(id,'Could not read '+file.name+': '+e.message,'err'); }
   recompute();
+
+  if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+DATA.plan.sheets.join(', ')+' (year '+DATA.plan.year+')','ok');
 }
 document.querySelectorAll('input[data-up]').forEach(inp=>inp.addEventListener('change',e=>{
   const f=e.target.files[0]; if(f) handleUpload(e.target.dataset.up,f);
@@ -481,19 +578,24 @@ function recompute(){
     DATA.plan.plan=mergeCats(DATA.plan.byCat);
     DATA.plan.models=Object.keys(DATA.plan.plan).length;
   }
+  Object.keys(WCNAME).forEach(k=>{ if(!k.startsWith('CC:')) delete WCNAME[k]; });
+  if(DATA.plan&&DATA.plan.names) Object.assign(WCNAME,DATA.plan.names);
+  WCS.forEach(c=>{ if(!WCNAME[c] && SEED_NAMES[c]) WCNAME[c]=SEED_NAMES[c]; });
+  Object.assign(WCNAME,S.wcNm);
   renderCats();
   COMP=explode();
   REQM={}; REQL={};
-  const set=new Set(MASTER.map(([c])=>c));
+  const set=new Set();
   if(DATA.routing) DATA.routing.ops.forEach(o=>set.add(o.wc));
   WCS=[...set].sort();
-  WCS.forEach(c=>{ REQM[c]=zeros(); REQL[c]=zeros(); if(!S.wc[c]){ const d=DEFAULTS[c]||[0,0]; S.wc[c]={mc:d[0],lb:d[1],sh:1,oee:1}; } });
+  WCS.forEach(c=>{ REQM[c]=zeros(); REQL[c]=zeros(); if(!S.wc[c]){ S.wc[c]={mc:1,lb:0,sh:1,oee:1,mnt:0.03}; } });
   if(DATA.routing){
     DATA.routing.ops.forEach(op=>{
       const q=COMP[op.comp]; if(!q) return;
       for(let i=0;i<12;i++){ REQM[op.wc][i]+=q[i]*op.mt/60; REQL[op.wc][i]+=q[i]*op.lt/60; }
     });
   }
+  linkLabor();
   MD=computeMdays();
   MH=computeModelHours();
   CATM=catMachineHours(); renderCatBlocks();
@@ -501,6 +603,47 @@ function recompute(){
   renderAll(true);
   saveState();
 }
+
+// Labor availability from the HR file, linked through the cost-center code found in both the routing and the HR file.
+// Each work center gets its own number of technicians (an input you can always change):
+//  - a cost center with one work center: the HR headcount of that cost center;
+//  - a cost center with several work centers: its headcount split by required labor hours (marked with a colour), until you type your own numbers;
+//  - the cost-center total itself can also be changed (S.ccN). S.ccOv marks a work center that has no cost center.
+// Starting values that you can change in the table: work centers known to have no cost center yet, and names missing from the files.
+const SEED_NOCC={};
+// Cost centers from the SAP cost-center list (17P1): Caboly is routed under the Oven Assembly cost center, but has its own.
+const SEED_CC={'CA1ASS01':'17P1203002'};
+const SEED_CCNAME={'17P1203002':'Caboly Assembly','17P1203003':'Press110','17P1201011':'Hood Assembly','17P1201012':'Tornado Cooker Assembly'};
+const SEED_NAMES={'CA1ASS01':'Caboly Assembly (AC Mounting Stand)','CO1PRN04':'Metal Flap','CO1PRS04':'Press 110 Ton'};
+const noCC=c=>S.ccOv[c]!==undefined?!!S.ccOv[c]:!!SEED_NOCC[c];
+function linkLabor(){
+  POOL={}; HRLINK=false;
+  const ops=DATA.routing?DATA.routing.ops:[];
+  WCS.forEach(c=>{ if(S.wc[c]){ delete S.wc[c].auto; delete S.wc[c].split; delete S.wc[c].cc; delete S.wc[c].ccName; delete S.wc[c].ccN; delete S.wc[c].ccHR; } });
+  if(DATA.hr && ops.some(o=>o.cc) && DATA.hr.rows.some(r=>r[3])){
+    HRLINK=true;
+    const hc={}, nm={};
+    DATA.hr.rows.forEach(([name,pos,n,code])=>{ if(!code) return; hc[code]=(hc[code]||0)+n; nm[code]=name; });
+    const wc2cc={}, cc2w={};
+    ops.forEach(o=>{ const cc=noCC(o.wc)?'':(SEED_CC[o.wc]||o.cc); if(cc && !wc2cc[o.wc]){ wc2cc[o.wc]=cc; (cc2w[cc]=cc2w[cc]||[]).push(o.wc); } });
+    Object.entries(cc2w).forEach(([cc,list])=>{
+      list.sort();
+      const hr=hc[cc]||0, total=(S.ccN[cc]!=null)?S.ccN[cc]:hr;
+      const fixed=list.filter(c=>S.techOv[c]!=null), free=list.filter(c=>S.techOv[c]==null);
+      const left=Math.max(0,total-fixed.reduce((t,c)=>t+S.techOv[c],0));
+      const w=free.map(c=>sum(REQL[c])), W=w.reduce((t,v)=>t+v,0);
+      const raw=free.map((c,i)=>left*(W>0?w[i]/W:1/free.length)), fl=raw.map(Math.floor);
+      let rest=left-fl.reduce((t,v)=>t+v,0);
+      raw.map((v,i)=>[v-fl[i],i]).sort((x,y)=>y[0]-x[0]).forEach(([_,i])=>{ if(rest>0){ fl[i]++; rest--; } });
+      list.forEach(c=>{ const s=S.wc[c]; s.cc=cc; s.ccName=nm[cc]||SEED_CCNAME[cc]||''; s.ccN=total; s.ccHR=hr; s.auto=true;
+        if(S.techOv[c]!=null) s.lb=S.techOv[c];
+        else { s.lb=free.length?fl[free.indexOf(c)]:0; s.split=list.length>1 && total>0; } });
+    });
+    WCS.forEach(c=>{ const s=S.wc[c]; if(!wc2cc[c]){ s.auto=true; s.lb=S.techOv[c]!=null?S.techOv[c]:0; } });
+  }
+  LWCS=WCS.slice();
+}
+const disp=c=>String(c).startsWith('CC:')?((S.wc[c]&&S.wc[c].ccName)||c):c;
 function workDays(){
   const cal=zeros();
   for(let m=0;m<12;m++){
@@ -518,10 +661,11 @@ function workDays(){
   WDCAL=cal;
   return cal.map((v,m)=>S.wdOv[m]!=null ? S.wdOv[m] : v);
 }
+function mntOf(c){ const m=S.wc[c]&&S.wc[c].mnt; return (m>=0&&m<1)?m:(m==null?0.03:0); }
 function oeeOf(c){ const o=S.wc[c].oee; return o>0?o:1; }
 // Required hours are divided by OEE (Excel style: availability stays at 100%, the requirement carries the OEE factor).
 function RM(c){ const f=oeeOf(c); return REQM[c].map(v=>v/f); }
-function RL(c){ const f=oeeOf(c); return REQL[c].map(v=>v/f); }
+function RL(c){ if(POOL[c]){ const t=zeros(); POOL[c].forEach(w=>RL(w).forEach((v,i)=>t[i]+=v)); return t; } const f=oeeOf(c); return REQL[c].map(v=>v/f); }
 function avM(c){ const s=S.wc[c]; return WD.map(d=>s.mc*s.sh*S.shiftH*d); }
 function avL(c){ const s=S.wc[c]; return WD.map(d=>s.lb*S.shiftH*d); }
 function load(r,a){ if(a>0) return r/a; return r>0?Infinity:null; }
@@ -574,33 +718,54 @@ function renderInputs(){
   const rows=WCS.filter(c=>{
     const has=sum(RM(c))+sum(RL(c))>0;
     if(!showEmpty && !has) return false;
-    return !q || c.toLowerCase().includes(q);
+    return !q || c.toLowerCase().includes(q) || (S.wc[c].ccName||'').toLowerCase().includes(q);
   });
   const opt=v=>[1,2,3].map(k=>`<option value="${k}" ${k===v?'selected':''}>${k}</option>`).join('');
-  const body=rows.map(c=>{ const s=S.wc[c];
-    return `<tr data-wc="${esc(c)}"><td class="code">${esc(c)}</td><td class="name">${esc(WCNAME[c]||'')}</td>
+  // group by cost center (work centers without one go last)
+  const groups={};
+  rows.forEach(c=>{ const k=(HRLINK&&S.wc[c].cc)||''; (groups[k]=groups[k]||[]).push(c); });
+  const keys=Object.keys(groups).sort((x,y)=>x===''?1:y===''?-1:(S.wc[groups[x][0]].ccName?'0':'1')+(S.wc[groups[x][0]].ccName||x)<(S.wc[groups[y][0]].ccName?'0':'1')+(S.wc[groups[y][0]].ccName||y)?-1:1);
+  const body=keys.map(k=>{
+    const list=groups[k].sort(), f=S.wc[list[0]];
+    const A=list.reduce((t,c)=>t+(S.wc[c].lb||0),0), N=f.ccN||0;
+    const alloc=k&&HRLINK?`<div style="font-size:11px;font-weight:600;margin-top:4px;color:${A===N?'var(--ok)':'var(--over)'}">allocated ${n0(A)} of ${n0(N)}</div>`:'';
+    return list.map((c,i)=>{ const s=S.wc[c];
+      const first=i===0;
+      const ccCell= first ? `<td class="txt" rowspan="${list.length}"><b>${k?esc(f.ccName||k):(HRLINK?'<span style="opacity:.6">no cost center yet</span>':'')}</b>${k?'<br><span class="code" style="font-size:11px">'+esc(k)+'</span>':''}${alloc}</td><td rowspan="${list.length}">${k?`<input class="in" type="number" min="0" step="1" value="${f.ccN||0}" data-k="ccn" data-cc="${esc(k)}" style="width:72px"${S.ccN[k]!=null?' title="changed by you (HR file: '+n0(f.ccHR)+')"':''}>${S.ccN[k]!=null?'<div style="font-size:10px;opacity:.7">HR: '+n0(f.ccHR)+'</div>':''}`:''}</td>` : '';
+      const tstyle = s.split ? 'background:var(--high-soft);color:var(--high);font-weight:600' : (S.techOv[c]!=null?'font-weight:700':'');
+      const tech = HRLINK ? `<input class="in" type="number" min="0" step="1" value="${s.lb}" data-k="tech" data-c="${esc(c)}" style="width:72px;${tstyle}" title="${s.split?'Split automatically by required labor hours. Type a number to set your own.':(S.techOv[c]!=null?'Set by you (clear the box to go back to automatic)':'From the HR file')}">` : `<input class="in" type="number" min="0" step="1" value="${s.lb}" data-k="lb" data-c="${esc(c)}">`;
+      const chk = HRLINK&&(s.cc||noCC(c)) ? '<br><label style="font-size:11px;font-weight:400"><input type="checkbox" data-k="ccx" data-c="'+esc(c)+'" '+(noCC(c)?'checked':'')+'> remove from cost center</label>' : '';
+      return `<tr data-wc="${esc(c)}">${ccCell}<td class="code">${esc(c)}${chk}</td><td class="name"><input class="in" type="text" value="${esc(WCNAME[c]||'')}" data-k="nm" data-c="${esc(c)}" style="width:100%;min-width:150px"></td>
     <td><input class="in" type="number" min="0" step="1" value="${s.mc}" data-k="mc" data-c="${esc(c)}"></td>
-    <td><input class="in" type="number" min="0" step="1" value="${s.lb}" data-k="lb" data-c="${esc(c)}"></td>
+    <td>${tech}</td>
     <td><select class="in" data-k="sh" data-c="${esc(c)}">${opt(s.sh)}</select></td>
     <td><input class="in" type="number" min="0" max="200" step="1" value="${Math.round(s.oee*100)}" data-k="oee" data-c="${esc(c)}"></td>
+    <td><input class="in" type="number" min="0" max="90" step="1" value="${Math.round(mntOf(c)*100)}" data-k="mnt" data-c="${esc(c)}" title="Planned maintenance and repair time, as % of the planned loading hours"></td>
     <td class="rm">${n0(sumS(RM(c)))}</td><td class="rl">${n0(sumS(RL(c)))}</td></tr>`; }).join('');
-  const empty = !rows.length? '<tr><td colspan="8" class="empty">No results</td></tr>':'';
-  $('inTable').innerHTML=`<thead><tr><th class="txt">Work center</th><th class="txt">Name</th><th>Machines</th><th>Workers (total)</th><th>Shifts</th><th>OEE %</th><th>Required machine hrs</th><th>Required labor hrs</th></tr></thead>
+  }).join('');
+  const empty = !rows.length? '<tr><td colspan="11" class="empty">'+(WCS.length?'No results':'No work centers yet. Upload the routing file and they are read from it.')+'</td></tr>':'';
+  $('inTable').innerHTML=`<thead><tr><th class="txt">Cost center</th><th>Direct labor (cost center)</th><th class="txt">Work center</th><th class="txt">Name</th><th>Machines</th><th>Technicians on this work center</th><th>Shifts</th><th>OEE %</th><th>Maintenance %</th><th>Required machine hrs</th><th>Required labor hrs</th></tr></thead>
   <tbody>${body}${empty}
-  <tr class="total"><td class="txt" id="tCount">Total</td><td></td><td id="tMc"></td><td id="tLb"></td><td></td><td></td><td id="tRm"></td><td id="tRl"></td></tr></tbody>`;
+  <tr class="total"><td class="txt" id="tCount">Total</td><td></td><td></td><td></td><td id="tMc"></td><td id="tLb"></td><td></td><td></td><td></td><td id="tRm"></td><td id="tRl"></td></tr></tbody>`;
   updateInputsView();
 }
 function updateInputsView(){
   const trs=[...document.querySelectorAll('#inTable tr[data-wc]')];
   let a=0,b=0,rm=0,rl=0;
-  trs.forEach(tr=>{ const c=tr.dataset.wc; const s=S.wc[c]; a+=s.mc; b+=s.lb; rm+=sumS(RM(c)); rl+=sumS(RL(c));
+  const seen=new Set();
+  trs.forEach(tr=>{ const c=tr.dataset.wc; const s=S.wc[c]; a+=s.mc; if(s.pool){ if(!seen.has(s.pool)){ seen.add(s.pool); b+=S.wc[s.pool].lb; } } else b+=s.lb; rm+=sumS(RM(c)); rl+=sumS(RL(c));
     const x=tr.querySelector('.rm'), y=tr.querySelector('.rl'); if(x) x.textContent=n0(sumS(RM(c))); if(y) y.textContent=n0(sumS(RL(c))); });
   if($('tMc')){ $('tCount').textContent='Total ('+trs.length+' shown)'; $('tMc').textContent=n0(a); $('tLb').textContent=n0(b); $('tRm').textContent=n0(rm); $('tRl').textContent=n0(rl); }
 }
 function handleInTable(e){
-  const t=e.target; const c=t.dataset.c, k=t.dataset.k; if(!c) return;
+  const t=e.target; const c=t.dataset.c, k=t.dataset.k; if(!c && !t.dataset.cc) return;
+  if(e.type==='input' && (k==='tech'||k==='ccn'||k==='nm'||k==='ccx')) return;   // these re-render the table: apply when the box is left
+  if(t.dataset.cc && k==='ccn'){ const cc=t.dataset.cc; const v=parseFloat(t.value); if(t.value===''||!isFinite(v)||v<0) delete S.ccN[cc]; else S.ccN[cc]=Math.round(v); recompute(); return; }
+  if(k==='tech'){ const v=parseFloat(t.value); if(t.value===''||!isFinite(v)||v<0) delete S.techOv[c]; else S.techOv[c]=Math.round(v); recompute(); return; }
+  if(k==='nm'){ const v=t.value.trim(); if(v) S.wcNm[c]=v; else delete S.wcNm[c]; recompute(); return; }
+  if(k==='ccx'){ S.ccOv[c]=!!t.checked; recompute(); return; }
   if(k==='sh'){ S.wc[c].sh=+t.value; }
-  else { let v=parseFloat(t.value); if(!isFinite(v)||v<0) v=0; if(k==='oee') S.wc[c].oee=v/100; else S.wc[c][k]=v; }
+  else { let v=parseFloat(t.value); if(!isFinite(v)||v<0) v=0; if(k==='oee') S.wc[c].oee=v/100; else if(k==='mnt'){ S.wc[c].mnt=Math.min(v,90)/100; S.wc[c].mntSet=true; } else S.wc[c][k]=v; }
   updateInputsView(); refreshCalc(); saveState();
 }
 
@@ -613,7 +778,7 @@ function capTable(kind){
   const sc=scope();
   const F=n0;
   const wdS=sumS(WD);
-  const rows=WCS.map(c=>{
+  const rows=(isM?WCS:LWCS).map(c=>{
     const rq = isM ? RM(c) : RL(c);
     const av = isM ? avM(c) : avL(c);
     const have = null;
@@ -623,18 +788,25 @@ function capTable(kind){
   }).filter(r=>!q||r.c.toLowerCase().includes(q))
     .filter(r=>!onlyOver||r.yl===Infinity||r.yl>1);
   const head=`<thead><tr><th class="txt">Work center</th><th class="txt">Metric</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Total</th></tr></thead>`;
-  const wcLabel=c=>esc(c)+(WCNAME[c]?'<br><span style="font-weight:400;font-size:11px;opacity:.75">'+esc(WCNAME[c])+'</span>':'');
+  const wcLabel=c=>esc(disp(c))+(WCNAME[c]?'<br><span style="font-weight:400;font-size:11px;opacity:.75">'+esc(WCNAME[c])+'</span>':'');
   const block=(label, rq, av, tr, ta, extraCls, have)=>{
     const diff=sc.map(i=>av[i]-rq[i]);
     const lo=sc.map(i=>load(rq[i],av[i]));
     const td=(v,c='')=>`<td class="${c}">${v}</td>`;
     const lines=[];
     if(have!=null) lines.push(`<td class="txt">Have</td>${sc.map(()=>td(F(have))).join('')}${td(F(have),'c')}`);
-    lines.push(`<td class="txt">Required</td>${sc.map(i=>td(F(rq[i]))).join('')}${td(F(tr),'c')}`);
-    lines.push(`<td class="txt">Available</td>${sc.map(i=>td(F(av[i]))).join('')}${td(F(ta),'c')}`);
-    lines.push(`<td class="txt">Difference</td>${sc.map((i,k)=>td(F(diff[k]), diff[k]<0?'over':'ok')).join('')}${td(F(ta-tr),'c '+(ta-tr<0?'over':'ok'))}`);
+    lines.push(`<td class="txt">Required (h)</td>${sc.map(i=>td(F(rq[i]))).join('')}${td(F(tr),'c')}`);
+    lines.push(`<td class="txt">Available (h)</td>${sc.map(i=>td(F(av[i]))).join('')}${td(F(ta),'c')}`);
+    lines.push(`<td class="txt">Difference (h)</td>${sc.map((i,k)=>td(F(diff[k]), diff[k]<0?'over':'ok')).join('')}${td(F(ta-tr),'c '+(ta-tr<0?'over':'ok'))}`);
     const yl=load(tr,ta);
     lines.push(`<td class="txt">Load %</td>${sc.map((i,k)=>td(lp(lo[k]),cls(lo[k]))).join('')}${td(lp(yl),'c '+cls(yl))}`);
+    if(!isM){   // second table: the same work center in people (hours / (shift hours x working days))
+      const den=i=>S.shiftH*WD[i], P=x=>sc.map(i=>den(i)>0?x[i]/den(i):0), wS=S.shiftH*sumS(WD);
+      const pr=P(rq), pa=P(av), tpr=wS>0?tr/wS:0, tpa=wS>0?ta/wS:0, pf1=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
+      lines.push(`<td class="txt" style="border-top:2px solid var(--line);font-weight:600">Required (people)</td>${pr.map(v=>td(pf1(v)).replace('<td class="">','<td style="border-top:2px solid var(--line)">')).join('')}${td(pf1(tpr),'c')}`);
+      lines.push(`<td class="txt">Available (people)</td>${pa.map(v=>td(pf1(v))).join('')}${td(pf1(tpa),'c')}`);
+      lines.push(`<td class="txt">Difference (people)</td>${pr.map((v,k)=>td(pf1(pa[k]-v),pa[k]-v<-0.05?'over':'ok')).join('')}${td(pf1(tpa-tpr),'c '+(tpa-tpr<-0.05?'over':'ok'))}`);
+    }
     return lines.map((cells,k)=> k===0
       ? `<tr class="${extraCls}"><td class="code" rowspan="${lines.length}">${label}</td>${cells}</tr>`
       : `<tr class="${extraCls}">${cells}</tr>`).join('');
@@ -652,7 +824,8 @@ function capTable(kind){
 function renderAvail(){
   const sc=scope();
   const rq=zeros(), av=zeros(), lr=zeros(), la=zeros();
-  WCS.forEach(c=>{ RM(c).forEach((v,i)=>rq[i]+=v); avM(c).forEach((v,i)=>av[i]+=v); RL(c).forEach((v,i)=>lr[i]+=v); avL(c).forEach((v,i)=>la[i]+=v); });
+  WCS.forEach(c=>{ RM(c).forEach((v,i)=>rq[i]+=v); avM(c).forEach((v,i)=>av[i]+=v); });
+  LWCS.forEach(c=>{ RL(c).forEach((v,i)=>lr[i]+=v); avL(c).forEach((v,i)=>la[i]+=v); });
   const mR=sumS(rq), mA=sumS(av), lR=sumS(lr), lA=sumS(la);
   const kp=[['Machine hours required',n0(mR)],['Machine hours available',n0(mA)],['Machine load',(mR/mA*100||0).toFixed(0)+'%'],['Labor load',(lR/lA*100||0).toFixed(0)+'%']];
   $('kpis').innerHTML=kp.map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
@@ -671,10 +844,19 @@ function renderAvail(){
     <tr><td class="txt">Available</td>${sc.map(i=>`<td>${pf(LA[i])}</td>`).join('')}<td class="c">${pf(tA)}</td></tr>
     <tr><td class="txt">Difference</td>${sc.map(i=>`<td class="${LA[i]-LR[i]<-0.05?'over':'ok'}">${pf(LA[i]-LR[i])}</td>`).join('')}<td class="c ${tA-tR<-0.05?'over':'ok'}">${pf(tA-tR)}</td></tr>
     <tr><td class="txt">Load %</td>${sc.map(i=>`<td class="${cls(load(LR[i],LA[i]))}">${lp(load(LR[i],LA[i]))}</td>`).join('')}<td class="c">${lp(load(tR,tA))}</td></tr></tbody>`;
-  const wr=WCS.map(c=>({c,r:pt(RL(c)),a:pt(avL(c))})).filter(x=>x.r>0.0001||x.a>0);
-  $('avLabWc').innerHTML=`<thead><tr><th class="txt">Work center</th><th class="txt">Name</th><th>Required</th><th>Available</th><th>Difference</th><th>Load %</th></tr></thead><tbody>`+
-    wr.map(x=>`<tr><td class="code">${esc(x.c)}</td><td class="name">${esc(WCNAME[x.c]||'')}</td><td>${pf(x.r)}</td><td>${pf(x.a)}</td><td class="${x.a-x.r<-0.05?'over':'ok'}">${pf(x.a-x.r)}</td><td class="${cls(load(x.r,x.a))}">${lp(load(x.r,x.a))}</td></tr>`).join('')+
-    `<tr class="total"><td class="txt">Total</td><td></td><td>${pf(wr.reduce((t,x)=>t+x.r,0))}</td><td>${pf(wr.reduce((t,x)=>t+x.a,0))}</td><td>${pf(wr.reduce((t,x)=>t+x.a-x.r,0))}</td><td></td></tr></tbody>`;
+  const wr=LWCS.map(c=>{ const m=pm(RL(c)); let pk=0,pi=-1; sc.forEach(i=>{ if(m[i]>pk){ pk=m[i]; pi=i; } }); return {c,r:pt(RL(c)),a:pt(avL(c)),pk,pm:pi>=0?MAR[pi]:'—'}; }).filter(x=>x.r>0.0001||x.a>0);
+  $('avLabT').textContent='Labor by work center: people required vs available ('+scopeLabel()+')';
+  $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
+  const maxPpl=Math.max(100,LWCS.reduce((t,c)=>t+(S.wc[c].lb||0),0));
+  const crazy=wr.filter(x=>x.r>maxPpl);
+  $('avWarn').innerHTML=crazy.length?'<b>Check the data:</b> '+crazy.map(x=>esc(x.c)+' needs '+n0(x.r)+' people').join(', ')+'. That is more than the whole plant has. Usual cause: a BOM quantity written per 1000 pieces (see the ACS setting in Inputs), or a wrong routing time.':'';
+  $('avWarn').style.display=crazy.length?'block':'none';
+  const need=x=>Math.ceil(x.r-0.0001);
+  const TR=wr.reduce((t,x)=>t+x.r,0), TA=wr.reduce((t,x)=>t+x.a,0), TN=wr.reduce((t,x)=>t+need(x),0);
+  $('avLabWc').innerHTML=`<thead><tr><th class="txt">Work center</th><th class="txt">Name</th><th>Required (people)</th><th>Available (people)</th><th>Difference (people)</th><th>Load %</th><th>Peak month (people)</th><th>People needed (average, per period)</th></tr></thead><tbody>`+
+    wr.map(x=>`<tr><td class="code">${esc(disp(x.c))}</td><td class="name">${esc(WCNAME[x.c]||'')}</td><td>${pf(x.r)}</td><td>${pf(x.a)}</td><td class="${x.a-x.r<-0.05?'over':'ok'}">${pf(x.a-x.r)}</td><td class="${cls(load(x.r,x.a))}">${lp(load(x.r,x.a))}</td><td>${pf(x.pk)} <span style="opacity:.6">${x.pm}</span></td><td><b>${n0(need(x))}</b></td></tr>`).join('')+
+    `<tr class="total"><td class="txt">Total (people)</td><td></td><td>${pf(TR)}</td><td>${pf(TA)}</td><td>${pf(TA-TR)}</td><td class="${cls(load(TR,TA))}">${lp(load(TR,TA))}</td><td>${pf(Math.max(0,...sc.map(i=>LR[i])))} <span style="opacity:.6">plant peak</span></td><td>${n0(TN)}</td></tr></tbody>`;
+  $('avLabSum').textContent='Total people needed (average over the period, whole people per work center): '+n0(TN)+' ('+pf(TR)+' before rounding). Available: '+pf(TA)+'. '+(TN>TA?'Short by '+n0(TN-TA)+' people.':'No shortage.');
 }
 
 // ---------- man-days per shift (labor per finished unit) ----------
@@ -727,21 +909,292 @@ function renderMdays(){
     : '<tbody><tr><td class="empty">Upload the plan, BOM and routing to see man-days.</td></tr></tbody>';
 }
 
-// ---------- export report (Excel-compatible .xls with colors) ----------
-function exportReport(){
-  const styleFor={over:'background:#f8d7da;color:#9b1c1c;font-weight:bold',high:'background:#fff3cd;color:#7a5a00',ok:'background:#dcf3e4;color:#1e6b3a'};
-  const sections=[['Machine capacity','mcTable'],['Labor capacity (hours)','labTable'],['Availability - machines','avMc'],['Availability - labor (people)','avLab'],['Availability - labor by work center (people)','avLabWc'],['Man-days per shift per finished unit','mdTable']];
-  const parts=sections.map(([title,id])=>{
-    const el=$(id); if(!el||!el.innerHTML.trim()) return '';
-    const c=el.cloneNode(true);
-    c.querySelectorAll('td,th').forEach(td=>{ const k=[...td.classList].find(x=>styleFor[x]); if(k) td.setAttribute('style',styleFor[k]); });
-    c.setAttribute('border','1');
-    return `<h2>${title}</h2>${c.outerHTML}<br>`;
-  }).join('');
-  const head=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{font-family:Arial;font-size:10pt;padding:3px 6px;border:1px solid #999}th{background:#1f3a5f;color:#fff}</style></head><body><h1>Capacity Plan Simulation - ${S.year} - ${scopeLabel()}</h1>`;
-  const blob=new Blob(['﻿'+head+parts+'</body></html>'],{type:'application/vnd.ms-excel'});
+// ---------- export report: a real .xlsx, one sheet per tab, colors kept ----------
+function xmlEsc(s){ return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; } return t; })();
+function crc32(b){ let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c=CRC_T[(c^b[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipStore(files){
+  const enc=new TextEncoder(), parts=[], cd=[]; let off=0;
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), data=f.bin||enc.encode(f.text), crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(12,0x21,true);
+    h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true); h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(14,0x21,true);
+    c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true); c.setUint16(28,nm.length,true); c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nm);
+    off+=30+nm.length+data.length;
+  });
+  const cdLen=cd.reduce((s,a)=>s+a.length,0);
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,cdLen,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function mkStyles(){
+  const fonts=['<font><sz val="10"/><name val="Arial"/></font>'];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'];
+  const xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']; const map={};
+  const fi=(arr,x)=>{ let i=arr.indexOf(x); if(i<0){ arr.push(x); i=arr.length-1; } return i; };
+  const FMT={g:0,i:3,d:164,d2:165,p:9};
+  function get(o){
+    o=o||{}; const k=JSON.stringify(o); if(k in map) return map[k];
+    const font=`<font>${o.b?'<b/>':''}${o.it?'<i/>':''}<sz val="${o.sz||10}"/>${o.c?`<color rgb="FF${o.c}"/>`:''}<name val="Arial"/></font>`;
+    const fill=o.f?`<fill><patternFill patternType="solid"><fgColor rgb="FF${o.f}"/><bgColor indexed="64"/></patternFill></fill>`:fills[0];
+    xfs.push(`<xf numFmtId="${FMT[o.n||'g']}" fontId="${fi(fonts,font)}" fillId="${fi(fills,fill)}" borderId="${o.bd?1:0}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${o.a||'general'}" vertical="center"${o.w?' wrapText="1"':''}/></xf>`);
+    map[k]=xfs.length-1; return map[k];
+  }
+  const thin='<color rgb="FFBFBFBF"/>';
+  const xml=()=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin">${thin}</left><right style="thin">${thin}</right><top style="thin">${thin}</top><bottom style="thin">${thin}</bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  return {get,xml};
+}
+function cellOf(td,tr,ST){
+  const cl=td.classList, isH=td.tagName==='TH';
+  let text; const inp=td.querySelector('input,select');
+  if(inp) text= inp.tagName==='SELECT' ? (inp.options[inp.selectedIndex]||{}).text||'' : (inp.value!=='' ? inp.value : (inp.placeholder||''));
+  else { const c=td.cloneNode(true); c.querySelectorAll('br').forEach(b=>b.replaceWith(' ')); text=c.textContent.replace(/\s+/g,' ').trim(); }
+  const o={bd:1};
+  if(isH) Object.assign(o,{f:'1F3A5F',c:'FFFFFF',b:1,a:'center',w:1});
+  else {
+    if(tr.classList.contains('total')){ o.f='E2EBF4'; o.b=1; }
+    if(cl.contains('nocap')){ o.f='B03A2A'; o.c='FFFFFF'; o.b=1; }
+    else if(cl.contains('over')){ o.f='F7E1DC'; o.c='B03A2A'; }
+    else if(cl.contains('high')){ o.f='F8EED8'; o.c='9A6412'; }
+    else if(cl.contains('ok')){ o.f='DFF0E7'; o.c='2B7354'; }
+    else if(cl.contains('na')){ o.f='ECEEE9'; o.c='8A93A3'; }
+    if(cl.contains('code') && !o.c) o.c='647083';
+    if(td.querySelector('b') && !o.b) o.b=1;
+  }
+  let v=text, t='s'; const m=text.replace(/,/g,'');
+  if(!isH && /^-?\d+(\.\d+)?$/.test(m)){ v=+m; t='n'; const d=(m.split('.')[1]||'').length; o.n=d>=2?'d2':d===1?'d':'i'; o.a='right'; }
+  else if(!isH && /^-?\d+(\.\d+)?%$/.test(m)){ v=+m.slice(0,-1)/100; t='n'; o.n='p'; o.a='right'; }
+  else if(!isH) o.a=(cl.contains('txt')||cl.contains('code')||cl.contains('name'))?'left':'center';
+  return {v,t,s:ST.get(o)};
+}
+function gridOf(table,ST){
+  const grid=[], occ=[];
+  [...table.rows].forEach((tr,r)=>{
+    grid[r]=grid[r]||[]; let c=0;
+    [...tr.cells].forEach(td=>{
+      while(occ[r]&&occ[r][c]) c++;
+      const rs=td.rowSpan||1, cs=td.colSpan||1, cell=cellOf(td,tr,ST);
+      for(let i=0;i<rs;i++) for(let j=0;j<cs;j++){
+        (occ[r+i]=occ[r+i]||[])[c+j]=true;
+        if(i||j){ (grid[r+i]=grid[r+i]||[])[c+j]= j? {v:'',t:'s',s:cell.s} : {v:cell.v,t:cell.t,s:cell.s}; }   // repeat the label down a row span
+      }
+      grid[r][c]=cell; c+=cs;
+    });
+  });
+  return grid;
+}
+const colL=i=>{ let s=''; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; };
+function sheetXml(blocks,ST,extra,hasDrawing){
+  const rows=[], widths=[], anchors=[]; let r=0;
+  const put=(ri,ci,cell,skipW)=>{ (rows[ri]=rows[ri]||[])[ci]=cell; if(!skipW) widths[ci]=Math.max(widths[ci]||0,Math.min(String(cell.v).length,42)); };
+  blocks.forEach(b=>{
+    if(b.title){ put(r,0,{v:b.title,t:'s',s:ST.get({b:1,sz:12,c:'1F3A5F'})},true); r++; }
+    if(b.note){ put(r,0,{v:b.note,t:'s',s:ST.get({it:1,c:'647083'})},true); r++; }
+    if(b.chart!=null){ anchors.push({idx:b.chart,row:r}); r+=b.gap; }
+    if(b.grid){ b.grid.forEach(row=>{ row.forEach((cell,ci)=>{ if(cell) put(r,ci,cell); }); r++; }); }
+    r++;
+  });
+  (extra||[]).forEach(e=>put(e.r,e.c,e.cell,true));
+  let body='';
+  rows.forEach((row,ri)=>{ if(!row) return;
+    body+=`<row r="${ri+1}">`;
+    row.forEach((c,ci)=>{ if(!c) return; const ref=colL(ci)+(ri+1);
+      if(c.t==='n') body+=`<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>`;
+      else if(c.v==='') body+=`<c r="${ref}" s="${c.s}"/>`;
+      else body+=`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`; });
+    body+='</row>'; });
+  const cols=widths.map((w,i)=>w==null?'':`<col min="${i+1}" max="${i+1}" width="${Math.min(46,Math.max(9,w+2))}" customWidth="1"/>`).join('');
+  const xml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols>${cols}</cols><sheetData>${body}</sheetData>${hasDrawing?'<drawing r:id="rId1"/>':''}</worksheet>`;
+  return {xml,anchors};
+}
+
+function chartXml(title,unit,sheet,hdrRow,n,catCol,reqRow){
+  // data block: header at hdrRow (0-based), n rows below; cols: cat, within, over, available
+  const col=i=>colL(catCol+i), q="'"+sheet+"'!";
+  const rng=i=>`${q}$${col(i)}$${hdrRow+2}:$${col(i)}$${hdrRow+1+n}`;
+  const T=t=>`<c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1200" b="1"/><a:t>${xmlEsc(t)}</a:t></a:r></a:p></c:rich></c:tx>`;
+  const cat=`<c:cat><c:strRef><c:f>${rng(0)}</c:f><c:strCache><c:ptCount val="${n}"/>${reqRow.cats.map((c,i)=>`<c:pt idx="${i}"><c:v>${xmlEsc(c)}</c:v></c:pt>`).join('')}</c:strCache></c:strRef></c:cat>`;
+  const val=(i,arr)=>`<c:val><c:numRef><c:f>${rng(i)}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${n}"/>${arr.map((v,k)=>`<c:pt idx="${k}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef></c:val>`;
+  const tx=(i,name)=>`<c:tx><c:strRef><c:f>${q}$${col(i)}$${hdrRow+1}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${name}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+  const fill=c=>`<c:spPr><a:solidFill><a:srgbClr val="${c}"/></a:solidFill></c:spPr>`;
+  const within=reqRow.req.map((r,i)=>Math.min(r,reqRow.av[i])), over=reqRow.req.map((r,i)=>Math.max(r-reqRow.av[i],0));
+  const rot=n>14?'<c:txPr><a:bodyPr rot="-2700000"/><a:p><a:pPr><a:defRPr sz="800"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>':'';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title>${T(title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>`+
+  `<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>`+
+  `<c:ser><c:idx val="0"/><c:order val="0"/>${tx(1,'Within available')}${fill('2C5C8C')}<c:invertIfNegative val="0"/>${cat}${val(1,within)}</c:ser>`+
+  `<c:ser><c:idx val="1"/><c:order val="1"/>${tx(2,'Over available')}${fill('B03A2A')}<c:invertIfNegative val="0"/>${cat}${val(2,over)}</c:ser>`+
+  `<c:gapWidth val="40"/><c:overlap val="100"/><c:axId val="111111"/><c:axId val="222222"/></c:barChart>`+
+  `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/><c:ser><c:idx val="2"/><c:order val="2"/>${tx(3,'Available')}<c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="1C2330"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val="dash"/><c:size val="9"/><c:spPr><a:solidFill><a:srgbClr val="1C2330"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="1C2330"/></a:solidFill></a:ln></c:spPr></c:marker>${cat}${val(3,reqRow.av)}<c:smooth val="0"/></c:ser><c:marker val="1"/><c:axId val="111111"/><c:axId val="222222"/></c:lineChart>`+
+  `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${rot}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`+
+  `<c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="DFDDD4"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:title>${T(unit).replace('sz="1200" b="1"','sz="900" b="0"').replace('sz="1200" b="1"','sz="900" b="0"')}<c:overlay val="0"/></c:title><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="111111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`+
+  `</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
+
+// ---------- dashboard pictures: one PNG for every dashboard option, placed in their own sheet ----------
+const PAL={'--line':'#dfddd4','--muted':'#647083','--fg':'#1c2330','--accent':'#2c5c8c','--accent-soft':'#e2ebf4','--over':'#b03a2a'};
+function svgToPng(svg,title){
+  const vb=svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), W=Math.round(+vb[1]), H=Math.round(+vb[2]), HD=44;
+  const inner=svg.replace(/var\((--[a-z-]+)\)/g,(m,k)=>PAL[k]||'#000').replace('width="100%"',`width="${W}" height="${H}"`).replace(/min-width:\d+px;?/,'');
+  const full=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H+HD}" viewBox="0 0 ${W} ${H+HD}"><rect width="100%" height="100%" fill="#fff"/>`+
+    `<text x="12" y="18" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#1f3a5f">${esc(title)}</text>`+
+    `<rect x="12" y="27" width="10" height="10" fill="#2c5c8c"/><text x="26" y="36" font-family="Arial,sans-serif" font-size="11" fill="#647083">Required, within available</text>`+
+    `<rect x="190" y="27" width="10" height="10" fill="#b03a2a"/><text x="204" y="36" font-family="Arial,sans-serif" font-size="11" fill="#647083">Required, over available</text>`+
+    `<rect x="340" y="31" width="16" height="3" fill="#1c2330"/><text x="362" y="36" font-family="Arial,sans-serif" font-size="11" fill="#647083">Available</text>`+
+    `<g transform="translate(0,${HD})">${inner}</g></svg>`;
+  return new Promise((res,rej)=>{
+    const img=new Image();
+    img.onload=()=>{ const cv=document.createElement('canvas'); cv.width=W*2; cv.height=(H+HD)*2; const x=cv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cv.width,cv.height); x.drawImage(img,0,0,cv.width,cv.height);
+      cv.toBlob(b=>{ if(!b) return rej(new Error('png')); b.arrayBuffer().then(ab=>res({bytes:new Uint8Array(ab),w:W,h:H+HD})); },'image/png'); };
+    img.onerror=()=>rej(new Error('svg'));
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(full);
+  });
+}
+async function buildImagesSheet(ST){
+  const keep={kind:D.kind,wc:D.wc,model:D.model,month:D.month};
+  const items=[];   // {kind,type:'wc'|'month',key,title,png}
+  const meta={};    // kind -> {wcs, month availability}
+  try{
+    for(const kind of ['mc','lab']){
+      D.kind=kind;
+      const lab=kind==='lab', unit=lab?'Labor hours':'Machine hours', kn=lab?'Labor':'Machine';
+      const WL=LIST(), wcs=WL.filter(w=>sum(reqAll(w))>0.0001);
+      meta[kind]=wcs;
+      for(const c of wcs){
+        const req=MAR.map((_,i)=>reqFor(c,'*',i)), av=availFor(c);
+        const title=kn+' | '+disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | All models | by month';
+        const png=await svgToPng(comboSvg(MAR,req,av,{line:true,slot:56,h:290,unit,label:title}),title);
+        items.push({kind,type:'wc',key:c,title,png});
+      }
+      for(let mi=0;mi<12;mi++){
+        const req2=wcs.map(w=>reqFor(w,'*',mi)), av2=wcs.map(w=>availFor(w)[mi]);
+        const title='All work centers | '+kn+' | '+MFULL[mi]+' | All models';
+        const png=await svgToPng(comboSvg(wcs.map(disp),req2,av2,{rot:true,mb:84,slot:46,h:380,unit,label:title}),title);
+        items.push({kind,type:'month',key:mi,title,png});
+      }
+    }
+  } finally { D.kind=keep.kind; D.wc=keep.wc; D.model=keep.model; D.month=keep.month; renderDash(); }
+  // layout
+  const allWc=[...meta.mc]; meta.lab.forEach(w=>{ if(!allWc.includes(w)) allWc.push(w); });
+  const idxRows=3+1+allWc.length+2+1+12;
+  let cur=idxRows+2; const PX=20;
+  items.forEach(it=>{ it.row=cur; it.imgRow=cur+2; cur+=2+Math.ceil(it.png.h/PX)+2; });
+  const find=(kind,type,key)=>items.find(i=>i.kind===kind&&i.type===type&&i.key===key);
+  const rows={}, links=[];
+  const put=(r,c,v,s,isNum)=>{ (rows[r]=rows[r]||{})[c]={v,s,n:isNum}; };
+  const H=ST.get({bd:1,f:'1F3A5F',c:'FFFFFF',b:1,a:'center'}), T=ST.get({bd:1}), LK=ST.get({bd:1,c:'0563C1',b:1,a:'center'}), NA=ST.get({bd:1,c:'8A93A3',a:'center'});
+  put(0,0,'Dashboard pictures: every option of the dashboard',ST.get({b:1,sz:12,c:'1F3A5F'}));
+  put(1,0,'Period: '+scopeLabel()+'. Each picture is the dashboard chart for one option (model = all models). Click Open to jump to a picture.',ST.get({it:1,c:'647083'}));
+  let r=3; ['Work center','Name','Machine (by month)','Labor (by month)'].forEach((h,i)=>put(r,i,h,H)); r++;
+  allWc.forEach(w=>{ put(r,0,disp(w),T); put(r,1,WCNAME[w]||'',T);
+    ['mc','lab'].forEach((k,j)=>{ const it=find(k,'wc',w); if(it){ put(r,2+j,'Open',LK); links.push([r,2+j,it.row]); } else put(r,2+j,'-',NA); }); r++; });
+  r+=1; ['Month (all work centers)','','Machine','Labor'].forEach((h,i)=>put(r,i,h,H)); r++;
+  for(let mi=0;mi<12;mi++){ put(r,0,MFULL[mi],T); put(r,1,'',T);
+    ['mc','lab'].forEach((k,j)=>{ const it=find(k,'month',mi); if(it){ put(r,2+j,'Open',LK); links.push([r,2+j,it.row]); } else put(r,2+j,'-',NA); }); r++; }
+  items.forEach(it=>{ put(it.row,0,it.title,ST.get({b:1,sz:11,c:'1F3A5F'})); put(it.row+1,0,'Back to index',LK); links.push([it.row+1,0,0]); });
+  const cell=(ri,ci,o)=>{ const ref=colL(ci)+(ri+1); return o.n?`<c r="${ref}" s="${o.s}"><v>${o.v}</v></c>`:(o.v===''?`<c r="${ref}" s="${o.s}"/>`:`<c r="${ref}" s="${o.s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(o.v)}</t></is></c>`); };
+  let body=''; Object.keys(rows).map(Number).sort((a,b)=>a-b).forEach(ri=>{ body+=`<row r="${ri+1}">`+Object.keys(rows[ri]).map(Number).sort((a,b)=>a-b).map(ci=>cell(ri,ci,rows[ri][ci])).join('')+'</row>'; });
+  const hl=links.map(([ri,ci,tr])=>`<hyperlink ref="${colL(ci)}${ri+1}" location="'Dashboard images'!A${tr+1}" display="Open"/>`).join('');
+  const xml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="40" customWidth="1"/><col min="3" max="4" width="20" customWidth="1"/></cols><sheetData>${body}</sheetData><hyperlinks>${hl}</hyperlinks><drawing r:id="rId1"/></worksheet>`;
+  const E=9525;
+  const drawing=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`+
+    items.map((it,i)=>`<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${it.imgRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${it.png.w*E}" cy="${it.png.h*E}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i+2}" name="Picture ${i+1}" descr="${xmlEsc(it.title)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i+1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${it.png.w*E}" cy="${it.png.h*E}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`).join('')+`</xdr:wsDr>`;
+  const drels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.map((it,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/dash${i+1}.png"/>`).join('')}</Relationships>`;
+  return {xml,drawing,drels,pngs:items.map((it,i)=>({name:`xl/media/dash${i+1}.png`,bin:it.png.bytes})),count:items.length};
+}
+function periodFileLabel(){
+  const sc=scope();
+  if(S.period==='year') return String(S.year);
+  if(S.period==='quarter') return 'Q'+(S.q+1)+'_'+MFULL[sc[0]].slice(0,3)+'-'+MFULL[sc[2]].slice(0,3)+'_'+S.year;
+  return MFULL[S.m]+'_'+S.year;
+}
+async function exportReport(){
+  const ST=mkStyles();
+  const tbl=id=>{ const el=$(id); return el&&el.rows&&el.rows.length ? gridOf(el,ST) : null; };
+  const kpis=sel=>{ const g=[]; document.querySelectorAll(sel+' .kpi').forEach(k=>g.push([{v:k.querySelector('.l').textContent,t:'s',s:ST.get({bd:1,b:1,f:'E2EBF4'})},{v:k.querySelector('.v').textContent,t:'s',s:ST.get({bd:1,a:'right'})}])); return g.length?g:null; };
+  const topGrid=()=>{
+    const rs=[...document.querySelectorAll('#dTop .toprow')]; if(!rs.length) return null;
+    const hs=ST.get({bd:1,f:'1F3A5F',c:'FFFFFF',b:1,a:'center'});
+    const g=[['#','Model','Hours','% of work center'].map(h=>({v:h,t:'s',s:hs}))];
+    rs.forEach((r,i)=>g.push([{v:i+1,t:'n',s:ST.get({bd:1,n:'i',a:'center'})},{v:r.querySelector('.nm').textContent,t:'s',s:ST.get({bd:1})},
+      {v:parseFloat(r.querySelector('.hv').textContent.replace(/,/g,''))||0,t:'n',s:ST.get({bd:1,n:'i',a:'right'})},{v:(parseFloat(r.querySelector('.pc').textContent)||0)/100,t:'n',s:ST.get({bd:1,n:'p',a:'right'})}]));
+    return g;
+  };
+  const head=`Capacity Plan Simulation - ${S.year} - ${scopeLabel()}`;
+  const sheets=[]; renderDash();
+  const add=(name,blocks)=>{ blocks=blocks.filter(b=>b&&(b.grid||b.title||b.note)); if(blocks.some(b=>b.grid)) sheets.push({name,blocks}); };
+  const ok=DATA.plan&&DATA.bom&&DATA.routing;
+  if(ok){
+    add('Dashboard',[{title:'Capacity dashboard',note:`Filters: ${D.kind==='lab'?'Labor':'Machine'} | work center ${D.wc} | model ${D.model==='*'?'All models':D.model} | month ${MFULL[D.month]}. The charts are on the web page; this sheet holds the numbers behind them.`},
+      {title:'Key figures',grid:kpis('#dKpis')},{title:$('dT1').textContent,chart:0,gap:27,grid:tbl('dTab1')},{title:$('dT2').textContent,chart:1,gap:38,grid:tbl('dTab2')},{title:$('dT3').textContent,grid:topGrid()}]);
+    add('Machine capacity',[{title:'Machine capacity (hours)',note:head},{grid:tbl('mcTable')}]);
+    add('Labor capacity',[{title:'Labor capacity (hours)',note:head},{grid:tbl('labTable')}]);
+    add('Availability',[{title:'Availability',note:head},{title:'Key figures',grid:kpis('#kpis')},{title:'Machines (hours)',grid:tbl('avMc')},{title:'Labor (people)',grid:tbl('avLab')},{title:'Labor by work center (people)',grid:tbl('avLabWc')}]);
+    add('Man-days',[{title:'Man-days per shift per finished unit',note:head},{grid:tbl('mdTable')}]);
+    const cb=[{title:'Machine hours by category',note:head}];
+    document.querySelectorAll('#catBlocks .card').forEach(card=>{ const t=card.querySelector('table'); if(t) cb.push({title:card.querySelector('h2').textContent,grid:gridOf(t,ST)}); });
+    add('Machine hrs by category',cb);
+    if(DATA.hr) add('Labor category',[{title:'Direct labor by cost center: production vs inspection',note:$('lcSrc').textContent},{title:'Key figures',grid:kpis('#lcKpis')},{title:'Headcount by cost center',grid:tbl('lcTable')},{title:'Position classification',grid:tbl('lcMap')}]);
+    add('EU',[{title:'EU: Equipment Utilization',note:head+' | EU = running hours / calendar hours (machines x 24 x calendar days)'},{title:'Key figures',grid:kpis('#euK')},{grid:tbl('euTable')}]);
+    add('TEEP',[{title:'TEEP: Total Effective Equipment Performance',note:head+' | TEEP = (planned loading hours - maintenance hours) / calendar hours = EU x (1 - Maintenance %)'},{title:'Key figures',grid:kpis('#teepK')},{grid:tbl('teepTable')}]);
+    { const ib=[{title:'How these numbers are calculated',note:head}]; [['dash','Dashboard'],['mc','Machine capacity'],['lab','Labor capacity'],['labcat','Labor category'],['avail','Availability'],['mdays','Man-days'],['bycat','Machine hrs by category'],['eu','EU'],['teep','TEEP']].forEach(([id,nm])=>{ ib.push({title:nm}); document.querySelectorAll('#p-'+id+' .infol li').forEach(li=>ib.push({note:li.textContent.replace(/\s+/g,' ').trim()})); }); add('How it is calculated',ib); }
+    add('Inputs',[{title:'Work centers (inputs)',note:head},{grid:tbl('inTable')},{title:'Working days',grid:tbl('wdTable')}]);
+  }
+  let IMG=null; if(ok){ try{ IMG=await buildImagesSheet(ST); }catch(e){ console.error(e); IMG=null; } if(IMG) sheets.splice(1,0,{name:'Dashboard images',blocks:[],img:true}); }
+  if(!sheets.length) sheets.push({name:'Info',blocks:[{title:'Nothing to export yet',note:'Upload the production plan, BOM and routing in the Inputs tab first.',grid:[[{v:'',t:'s',s:ST.get({})}]]}]});
+  // native Excel charts on the Dashboard sheet (data for them sits in columns R:U)
+  const charts=[]; let drawingXml='', dashRes=null;
+  const sx=sheets.map((sh,si)=>{
+    if(sh.img) return IMG.xml;
+    if(sh.name==='Dashboard' && D.ch && D.ch.c1){
+      const hs=ST.get({bd:1,f:'1F3A5F',c:'FFFFFF',b:1,a:'center'}), tx=ST.get({bd:1}), nm=ST.get({bd:1,n:'i',a:'right'});
+      const extra=[], CC=17; let hdr=2;
+      const block=(ttl,first,cd)=>{
+        extra.push({r:hdr-1,c:CC,cell:{v:ttl,t:'s',s:ST.get({b:1,c:'1F3A5F'})}});
+        [first,'Within available','Over available','Available'].forEach((h,i)=>extra.push({r:hdr,c:CC+i,cell:{v:h,t:'s',s:hs}}));
+        cd.cats.forEach((c,k)=>{ const r=cd.req[k],a=cd.av[k];
+          extra.push({r:hdr+1+k,c:CC,cell:{v:c,t:'s',s:tx}},{r:hdr+1+k,c:CC+1,cell:{v:Math.min(r,a),t:'n',s:nm}},{r:hdr+1+k,c:CC+2,cell:{v:Math.max(r-a,0),t:'n',s:nm}},{r:hdr+1+k,c:CC+3,cell:{v:a,t:'n',s:nm}}); });
+        const o={hdr,n:cd.cats.length}; hdr+=cd.cats.length+4; return o;
+      };
+      const b1=block('Chart data: by month','Month',D.ch.c1), b2=block('Chart data: by work center','Work center',D.ch.c2);
+      const r=sheetXml(sh.blocks,ST,extra,true); dashRes=r;
+      charts.push(chartXml(D.ch.t1,D.ch.u,'Dashboard',b1.hdr,b1.n,CC,D.ch.c1));
+      charts.push(chartXml($('dT2').textContent,D.ch.u,'Dashboard',b2.hdr,b2.n,CC,D.ch.c2));
+      const size=[[9800000,3700000],[Math.max(9800000,Math.min(24000000,D.ch.c2.cats.length*330000)),5300000]];
+      drawingXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`+
+        r.anchors.map((an,i)=>`<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${an.row}</xdr:row><xdr:rowOff>60000</xdr:rowOff></xdr:from><xdr:ext cx="${size[an.idx][0]}" cy="${size[an.idx][1]}"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i+2}" name="Chart ${i+1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId${an.idx+1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`).join('')+`</xdr:wsDr>`;
+      return r.xml;
+    }
+    return sheetXml(sh.blocks,ST).xml;
+  });
+  const hasCh=charts.length>0;
+  const files=[
+    {name:'[Content_Types].xml',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${hasCh?'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'+charts.map((c,i)=>`<Override PartName="/xl/charts/chart${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join(''):''}${IMG?'<Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':''}</Types>`},
+    {name:'_rels/.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name:'xl/workbook.xml',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xmlEsc(s.name).slice(0,31)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+    {name:'xl/styles.xml',text:ST.xml()},
+    ...sx.map((x,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,text:x})),
+    ...(hasCh?[
+      {name:'xl/worksheets/_rels/sheet1.xml.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`},
+      {name:'xl/drawings/drawing1.xml',text:drawingXml},
+      {name:'xl/drawings/_rels/drawing1.xml.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${charts.map((c,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${i+1}.xml"/>`).join('')}</Relationships>`},
+      ...charts.map((c,i)=>({name:`xl/charts/chart${i+1}.xml`,text:c}))
+    ]:[]),
+    ...(IMG?[
+      {name:'xl/worksheets/_rels/sheet2.xml.rels',text:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing2.xml"/></Relationships>`},
+      {name:'xl/drawings/drawing2.xml',text:IMG.drawing},
+      {name:'xl/drawings/_rels/drawing2.xml.rels',text:IMG.drels},
+      ...IMG.pngs
+    ]:[])
+  ];
+  const blob=zipStore(files);
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob); a.download=`Capacity_Report_${S.year}.xls`;
+  a.href=URL.createObjectURL(blob); a.download=`Capacity_Plan_Simulation_${periodFileLabel()}.xlsx`;
   document.body.appendChild(a); a.click();
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
 }
@@ -839,10 +1292,12 @@ function computeModelHours(){
 }
 // required machine hours of work center c in month i, for one model or for all models
 const isLab=()=>D.kind==='lab';
+const LIST=()=>isLab()?LWCS:WCS;
 const reqAll=c=>isLab()?RL(c):RM(c);
 const availFor=c=>isLab()?avL(c):avM(c);
 function reqFor(c,model,i){
   if(model==='*') return reqAll(c)[i];
+  if(POOL[c]) return POOL[c].reduce((t,w)=>t+reqFor(w,model,i),0);
   const p=DATA.plan&&DATA.plan.plan[model], src=isLab()?MHL:MH, h=src[model]&&src[model][c];
   return (p&&h) ? (p[i]||0)*h/oeeOf(c) : 0;
 }
@@ -881,11 +1336,12 @@ function renderDash(){
   const hasData=DATA.plan&&DATA.bom&&DATA.routing;
   $('dKind').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===D.kind)));
   const UNIT=isLab()?'Labor hours':'Machine hours';
-  if(!D.wc||!WCS.includes(D.wc)||(WCS.length&&sum(reqAll(D.wc))<=0.0001&&WCS.some(w=>sum(reqAll(w))>0.0001)&&D.kindChanged)) D.wc=WCS.find(c=>sum(reqAll(c))>0)||WCS[0];
+  const WL=LIST();
+  if(!D.wc||!WL.includes(D.wc)||(WL.length&&sum(reqAll(D.wc))<=0.0001&&WL.some(w=>sum(reqAll(w))>0.0001)&&D.kindChanged)) D.wc=WL.find(c=>sum(reqAll(c))>0)||WL[0];
   D.kindChanged=false;
   const models=Object.keys(MH).sort();
   if(D.model!=='*' && !models.includes(D.model)) D.model='*';
-  $('dWc').innerHTML=WCS.map(c=>`<option value="${esc(c)}" ${c===D.wc?'selected':''}>${esc(c)}${WCNAME[c]?' - '+esc(WCNAME[c]):''}</option>`).join('');
+  $('dWc').innerHTML=WL.map(c=>`<option value="${esc(c)}" ${c===D.wc?'selected':''}>${esc(disp(c))}${WCNAME[c]?' - '+esc(WCNAME[c]):''}</option>`).join('');
   $('dModel').innerHTML='<option value="*">All models</option>'+models.map(m=>`<option value="${esc(m)}" ${m===D.model?'selected':''}>${esc(m)}</option>`).join('');
   $('dMonth').innerHTML=MFULL.map((m,i)=>`<option value="${i}" ${i===D.month?'selected':''}>${m}</option>`).join('');
   if(!hasData){
@@ -901,7 +1357,9 @@ function renderDash(){
     ['Months over capacity',nOver+' of 12'],['Excess over available',n0(exc)+' h']
   ].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
   // 1) selected work center by month
-  $('dT1').textContent=c+(WCNAME[c]?' - '+WCNAME[c]:'')+' | '+(isLab()?'Labor':'Machine')+' | '+mlabel+' | by month';
+  $('dT1').textContent=disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | '+(isLab()?'Labor':'Machine')+' | '+mlabel+' | by month';
+  D.ch={t1:$('dT1').textContent,u:UNIT};
+  D.ch.c1={cats:MAR.slice(),req:req.slice(),av:av.slice()};
   $('dC1').innerHTML=comboSvg(MAR,req,av,{sel:mi,click:true,line:true,slot:56,h:290,unit:UNIT,label:'Required vs available by month'});
   const row1=(lbl,fn,tot,cl)=>`<tr><td class="txt">${lbl}</td>${MAR.map((m,i)=>`<td class="${cl?cl(i):''}">${fn(i)}</td>`).join('')}<td class="c ${cl?cl(-1):''}"><b>${tot}</b></td></tr>`;
   $('dTab1').innerHTML=`<thead><tr><th class="txt">Item</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>`+
@@ -910,13 +1368,14 @@ function renderDash(){
     row1('Over available (h)',i=>n0(Math.max(req[i]-av[i],0)),n0(exc),i=>(i<0?exc:Math.max(req[i]-av[i],0))>0.5?'over':'')+
     row1('Load %',i=>lp(load(req[i],av[i])),lp(load(yr,ya)),i=>cls(i<0?load(yr,ya):load(req[i],av[i])))+'</tbody>';
   // 2) all work centers for the selected month
-  const wcs=WCS.filter(w=>sum(reqAll(w))>0.0001);
+  const wcs=WL.filter(w=>sum(reqAll(w))>0.0001);
   D.wcList=wcs;
   const req2=wcs.map(w=>reqFor(w,mdl,mi)), av2=wcs.map(w=>availFor(w)[mi]);
+  D.ch.c2={cats:wcs.slice(),req:req2.slice(),av:av2.slice()};
   $('dT2').textContent='All work centers | '+(isLab()?'Labor':'Machine')+' | '+MFULL[mi]+' | '+mlabel;
-  $('dC2').innerHTML=comboSvg(wcs,req2,av2,{sel:wcs.indexOf(c),click:true,rot:true,mb:84,slot:46,h:380,unit:UNIT,label:'Required vs available by work center'});
+  $('dC2').innerHTML=comboSvg(wcs.map(disp),req2,av2,{sel:wcs.indexOf(c),click:true,rot:true,mb:84,slot:46,h:380,unit:UNIT,label:'Required vs available by work center'});
   $('dTab2').innerHTML=`<thead><tr><th class="txt">Work center</th><th class="txt">Name</th><th>Required (h)</th><th>Available (h)</th><th>Over available (h)</th><th>Load %</th></tr></thead><tbody>`+
-    wcs.map((w,k)=>{ const l=load(req2[k],av2[k]); return `<tr><td class="code">${esc(w)}</td><td class="name">${esc(WCNAME[w]||'')}</td><td>${n0(req2[k])}</td><td>${n0(av2[k])}</td><td class="${req2[k]-av2[k]>0.5?'over':''}">${n0(Math.max(req2[k]-av2[k],0))}</td><td class="${cls(l)}">${lp(l)}</td></tr>`; }).join('')+'</tbody>';
+    wcs.map((w,k)=>{ const l=load(req2[k],av2[k]); return `<tr><td class="code">${esc(disp(w))}</td><td class="name">${esc(WCNAME[w]||'')}</td><td>${n0(req2[k])}</td><td>${n0(av2[k])}</td><td class="${req2[k]-av2[k]>0.5?'over':''}">${n0(Math.max(req2[k]-av2[k],0))}</td><td class="${cls(l)}">${lp(l)}</td></tr>`; }).join('')+'</tbody>';
   // 3) models loading the selected work center in the selected month
   const tot=reqAll(c)[mi];
   const list=models.map(m=>({m,h:reqFor(c,m,mi)})).filter(x=>x.h>0.0001).sort((a,b)=>b.h-a.h);
@@ -943,15 +1402,15 @@ function parseHR(wb){
     const hi=findHeader(rows,h=>h.includes('Cost Center')&&h.includes('Work Contract')&&h.includes('Position'));
     if(hi<0) continue;
     const hdr=rows[hi].map(txt);
-    const cc=hdr.indexOf('Cost Center'), wk=hdr.indexOf('Work Contract'), pc=hdr.indexOf('Position');
+    const cc=hdr.indexOf('Cost Center'), wk=hdr.indexOf('Work Contract'), pc=hdr.indexOf('Position'), cx=hdr.indexOf('Cost Ctr');
     const agg={}; let n=0;
     for(const r of rows.slice(hi+1)){
       const ccv=txt(r[cc]); if(!ccv) continue;
       if(txt(r[wk])!=='مباشر') continue;             // direct labor only (not "غير مباشر")
       const pos=txt(r[pc])||'(no position)';
-      const k=ccv+'\u0001'+pos; agg[k]=(agg[k]||0)+1; n++;
+      const k=ccv+'\u0001'+pos+'\u0001'+(cx>=0?txt(r[cx]):''); agg[k]=(agg[k]||0)+1; n++;
     }
-    if(n) return {rows:Object.entries(agg).map(([k,v])=>{ const a=k.split('\u0001'); return [a[0],a[1],v]; }), source:name, total:n};
+    if(n) return {rows:Object.entries(agg).map(([k,v])=>{ const a=k.split('\u0001'); return [a[0],a[1],v,a[2]||'']; }), source:name, total:n};
   }
   return null;
 }
@@ -989,9 +1448,36 @@ $('lcMap').addEventListener('change',e=>{ const p=e.target.dataset.p; if(p){ S.p
 
 // ---------- wiring ----------
 $('catList').addEventListener('change',()=>{ S.cats=[...document.querySelectorAll('#catList input')].filter(i=>i.checked).map(i=>i.value); recompute(); });
-function refreshCalc(){ capTable('mc'); capTable('lab'); renderAvail(); renderPeriod(); renderMdays(); renderCatBlocks(); renderDash(); renderLabCat(); }
+
+// ---------- EU / TEEP ----------
+const calDays=m=>new Date(S.year,m+1,0).getDate();
+function renderUtil(kind){
+  const isEU=kind==='eu', tb=$(isEU?'euTable':'teepTable'), kp=$(isEU?'euK':'teepK');
+  if(!tb) return;
+  const sc=scope();
+  const rows=WCS.map(c=>{
+    const mc=S.wc[c].mc||0;
+    const cal=MAR.map((_,m)=>mc*24*calDays(m));
+    const hrs=isEU?RM(c):RM(c).map(v=>v*(1-mntOf(c)));
+    return {c,mc,cal,hrs,tc:sumS(cal),th:sumS(hrs)};
+  }).filter(r=>sum(r.hrs)>0.0001||r.mc>0);
+  if(!rows.length){ kp.innerHTML=''; tb.innerHTML='<tbody><tr><td class="empty">Upload the plan, BOM and routing in the Inputs tab to see this table.</td></tr></tbody>'; return; }
+  const pc=(h,c)=>c>0?h/c:(h>0?Infinity:null);
+  const cc=l=>l==null?'na':(l===Infinity?'nocap':l>1?'over':l>0.8?'high':'ok');
+  const cell=l=>`<td class="${cc(l)}">${l==null?'—':(l===Infinity?'no machines':Math.round(l*1000)/10+'%')}</td>`;
+  const body=rows.map(r=>`<tr><td class="code">${esc(r.c)}</td><td class="name">${esc(WCNAME[r.c]||'')}</td><td>${n0(r.mc)}</td><td>${n0(r.tc)}</td><td>${n0(r.th)}</td>${sc.map(i=>cell(pc(r.hrs[i],r.cal[i]))).join('')}${cell(pc(r.th,r.tc))}</tr>`).join('');
+  const TC=rows.reduce((t,r)=>t+r.tc,0), TH=rows.reduce((t,r)=>t+r.th,0);
+  const tm=sc.map(i=>pc(rows.reduce((t,r)=>t+r.hrs[i],0),rows.reduce((t,r)=>t+r.cal[i],0)));
+  const tot=`<tr class="total"><td class="txt">Total (${rows.length})</td><td></td><td>${n0(rows.reduce((t,r)=>t+r.mc,0))}</td><td>${n0(TC)}</td><td>${n0(TH)}</td>${tm.map(cell).join('')}${cell(pc(TH,TC))}</tr>`;
+  tb.innerHTML=`<thead><tr><th class="txt">Work center</th><th class="txt">Name</th><th>Machines</th><th>Calendar hrs</th><th>${isEU?'Planned loading hrs':'Loading hrs minus maintenance'}</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Period ${isEU?'EU':'TEEP'}</th></tr></thead><tbody>${body}${tot}</tbody>`;
+  const best=rows.filter(r=>r.tc>0).map(r=>({c:r.c,l:r.th/r.tc})).sort((a,b)=>b.l-a.l);
+  kp.innerHTML=[[isEU?'Plant EU':'Plant TEEP',TC>0?(TH/TC*100).toFixed(1)+'%':'—'],['Calendar hours',n0(TC)],[isEU?'Planned loading hours':'Hours after maintenance',n0(TH)],['Highest',best.length?best[0].c+' '+(best[0].l*100).toFixed(0)+'%':'—'],['Lowest',best.length?best[best.length-1].c+' '+(best[best.length-1].l*100).toFixed(0)+'%':'—']]
+    .map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+}
+
+function refreshCalc(){ capTable('mc'); capTable('lab'); renderAvail(); renderPeriod(); renderMdays(); renderCatBlocks(); renderDash(); renderLabCat(); renderUtil('eu'); renderUtil('teep'); }
 $('mdHours').addEventListener('input',renderMdays);
-$('exportBtn').addEventListener('click',exportReport);
+$('exportBtn').addEventListener('click',()=>{ const b=$('exportBtn'), t=b.textContent; b.disabled=true; b.textContent='Preparing report...'; exportReport().catch(e=>{ console.error(e); alert('Export failed: '+e.message); }).finally(()=>{ b.disabled=false; b.textContent=t; }); });
 function renderAll(redrawInputs){
   WD=workDays();
   renderWd();
@@ -1018,10 +1504,22 @@ $('acsDiv').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if
 $('year').addEventListener('input',e=>{ const v=parseInt(e.target.value,10); if(isFinite(v)&&v>1900){ S.year=v; renderStats(); renderAll(false); saveState(); } });
 $('periodSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; S.period=b.dataset.p; refreshCalc(); renderInputs(); saveState(); });
 $('periodSel').addEventListener('change',e=>{ if(S.period==='quarter') S.q=+e.target.value; else S.m=+e.target.value; refreshCalc(); renderInputs(); saveState(); });
+
+// restore what you typed in the Inputs table last time (machines, shifts, OEE, maintenance, technicians, names); the uploaded files are not restored
+function loadInputs(){
+  try{
+    const st=JSON.parse(localStorage.getItem(STORE_KEY)||'null'); if(!st) return;
+    ['shiftH','ccOv','techOv','ccN','wcNm'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
+    if(Array.isArray(st.holOn) && st.holOn.length===HOLIDAYS.length) S.holOn=st.holOn;
+    if(Array.isArray(st.wdOv)&&st.wdOv.length===12) S.wdOv=st.wdOv;
+    if(st.wc) Object.keys(st.wc).forEach(c=>{ const o=st.wc[c]; if(!o) return; const n={mc:o.mc,lb:o.lb||0,sh:o.sh,oee:o.oee}; if(o.mntSet){ n.mnt=o.mnt; n.mntSet=true; } S.wc[c]=n; });
+    $('shiftH').value=S.shiftH;
+  }catch(e){}
+}
+loadInputs();
 recompute();
+
 
 </script>
 
 </body></html>
-</body>
-</html>
