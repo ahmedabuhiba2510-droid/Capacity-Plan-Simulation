@@ -452,7 +452,8 @@ function findHeader(rows,pred){ const lim=Math.min(rows.length,120); for(let i=0
 function sheetRows(wb,name){ return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null}); }
 
 function parseAnnualPlan(wb){
-  const SKIP=/^(data|ttl|sheet\d*|dashboard|summ?ery|price|capacity)$/i;
+  // Any sheet that has a model column and year columns ("2027 Q", "2028 Q" ...) is a plan sheet, so a new tab (cooker, fridge, anything) is picked up by itself.
+  const SKIP=/^(ttl|dashboard|summ?ery|price|capacity)$/i;
   const found=[];
   for(const name of wb.SheetNames){
     if(SKIP.test(name.trim())) continue;
@@ -461,14 +462,15 @@ function parseAnnualPlan(wb){
     const hi=findHeader(rows,isYr);   // the row with the year columns
     if(hi<0) continue;
     const hdr=rows[hi].map(txt);
-    let ci=hdr.findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+    const MH=/^(model|model no|code|technical|material|item|sku|الموديل|كود|الكود)$/i;
+    let ci=hdr.findIndex(x=>MH.test(x));
     if(ci<0){
       // the model header can sit in a row above the year row (e.g. "Model No" on row 3, "2027 Q..." on row 4)
-      for(let k=hi-1;k>=Math.max(0,hi-4)&&ci<0;k--) ci=(rows[k]||[]).map(txt).findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+      for(let k=hi-1;k>=Math.max(0,hi-4)&&ci<0;k--) ci=(rows[k]||[]).map(txt).findIndex(x=>MH.test(x));
     }
+    const first=hdr.findIndex(x=>/^\d{4}\s*q$/i.test(x));
     if(ci<0){
       // no header at all: the column left of the first year column that holds the most text codes
-      const first=hdr.findIndex(x=>/^\d{4}\s*q$/i.test(x));
       let best=-1,bc=0; for(let j=0;j<first;j++){ const c=rows.slice(hi+1,hi+60).filter(r=>typeof (r||[])[j]==='string'&&r[j].trim()).length; if(c>bc){ bc=c; best=j; } }
       ci=best;
     }
@@ -476,24 +478,34 @@ function parseAnnualPlan(wb){
     const yc=[]; hdr.forEach((x,j)=>{ const m=/^(\d{4})\s*q$/i.exec(x); if(m) yc.push({j,y:+m[1]}); });
     yc.sort((a,b)=>a.y-b.y);
     if(!yc.length||yc.length>12) continue;
-    const byCat={};
+    const recs=[];
     for(const r of rows.slice(hi+1)){
       const code=txt(r[ci]).toUpperCase(); if(!code) continue;
-      const vals=zeros(); yc.forEach((o,k)=>{ vals[k]=num(r[o.j])||0; });
-      if(!vals.some(v=>v)) continue;
-      const bc=(byCat[name]=byCat[name]||{});
-      bc[code]=bc[code]? bc[code].map((v,i)=>v+vals[i]) : vals;
+      const byYear={}; let any=false; yc.forEach(o=>{ const v=num(r[o.j])||0; byYear[o.y]=v; if(v) any=true; });
+      if(any) recs.push({code,byYear});
     }
-    if(Object.keys(byCat).length) found.push({name,byCat,years:yc.map(o=>o.y)});
+    if(recs.length) found.push({name,years:yc.map(o=>o.y),recs});
   }
   if(!found.length) return null;
-  // sheets that share the same year columns (the most common set) make the plan; others (old years, summaries) are ignored
-  const sig={}; found.forEach(f=>{ const k=f.years.join(); sig[k]=(sig[k]||0)+Object.values(f.byCat).reduce((t,m)=>t+Object.keys(m).length,0); });
+  // main set of years = the most common one (weighted by number of rows)
+  const sig={}; found.forEach(f=>{ const k=f.years.join(); sig[k]=(sig[k]||0)+f.recs.length; });
   const best=Object.keys(sig).sort((x,y)=>sig[y]-sig[x])[0];
-  const use=found.filter(f=>f.years.join()===best), years=use[0].years;
-  const byCat={};
-  use.forEach(f=>Object.entries(f.byCat).forEach(([c,m])=>{ byCat[c]=m; }));
-  return {byCat, plan:{}, sheets:use.map(f=>f.name), year:years[0], years, annual:true, models:0, names:{}};
+  const years=best.split(',').map(Number);
+  const byCat={}, defaultOff=[], sets={};
+  found.forEach(f=>{
+    const m={}; f.recs.forEach(({code,byYear})=>{ const vals=zeros(); years.forEach((y,k)=>{ vals[k]=byYear[y]||0; }); if(!vals.some(v=>v)) return; m[code]=m[code]? m[code].map((v,i)=>v+vals[i]) : vals; });
+    if(!Object.keys(m).length) return;
+    byCat[f.name]=m; sets[f.name]=new Set(Object.keys(m));
+    if(f.years.some(y=>y<years[0])) defaultOff.push(f.name);   // old years (history): not part of the plan
+  });
+  // a sheet that already contains most of the models of two or more other sheets is a total / copy of them: off by default (avoids counting twice)
+  Object.keys(byCat).forEach(a=>{
+    if(defaultOff.includes(a)) return;
+    let cover=0; Object.keys(byCat).forEach(b=>{ if(a===b||defaultOff.includes(b)) return; const sb=sets[b]; if(!sb.size) return; let n=0; sb.forEach(k=>{ if(sets[a].has(k)) n++; }); if(n/sb.size>=0.8) cover++; });
+    if(cover>=2) defaultOff.push(a);
+  });
+  if(!Object.keys(byCat).length) return null;
+  return {byCat, plan:{}, sheets:Object.keys(byCat), defaultOff, year:years[0], years, annual:true, models:0, names:{}};
 }
 function parsePlan(wb){
   const ann=parseAnnualPlan(wb); if(ann) return ann;
@@ -679,7 +691,7 @@ function renderCats(){
   el.innerHTML=Object.keys(DATA.plan.byCat).map(c=>{
     const n=Object.keys(DATA.plan.byCat[c]).length;
     const on=!Array.isArray(S.cats)||S.cats.includes(c);
-    return `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 18px 4px 0"><input type="checkbox" value="${esc(c)}" ${on?'checked':''}> ${esc(c)} <span class="note">(${n} models)</span></label>`;
+    return `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 18px 4px 0"><input type="checkbox" value="${esc(c)}" ${on?'checked':''}> ${esc(c)} <span class="note">(${n} models${(DATA.plan.defaultOff||[]).includes(c)?', off by default: total / copy of other tabs or old years':''})</span></label>`;
   }).join('');
 }
 
@@ -754,6 +766,7 @@ async function handleUpload(kind,file){
     if(kind==='hr') res=parseHR(wb);
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
     DATA[kind]=res;
+    if(kind==='plan') S.cats=null;   // a new plan: start again from the default categories (so new tabs are always included)
     if(kind==='bom'){ S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
     if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+(res.annual?' (annual plan '+res.years[0]+'–'+res.years[res.years.length-1]+')':' (year '+res.year+')'),'ok');
     if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')'+(res.acsDiv>1?'. ACS quantities look like per '+res.acsDiv+' pieces, so they are divided by '+res.acsDiv+' (see the setting below).':''),'ok');
@@ -762,7 +775,7 @@ async function handleUpload(kind,file){
   }catch(e){ DATA[kind]=null; setStatus(id,'Could not read '+file.name+': '+e.message,'err'); }
   recompute();
 
-  if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+DATA.plan.sheets.join(', ')+(DATA.plan.annual?' (annual plan '+DATA.plan.years[0]+'–'+DATA.plan.years[DATA.plan.years.length-1]+')':' (year '+DATA.plan.year+')'),'ok');
+  if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+(Array.isArray(S.cats)?S.cats:DATA.plan.sheets).join(', ')+(DATA.plan.annual?' (annual plan '+DATA.plan.years[0]+'–'+DATA.plan.years[DATA.plan.years.length-1]+')':' (year '+DATA.plan.year+')'),'ok');
 }
 document.querySelectorAll('input[data-up]').forEach(inp=>inp.addEventListener('change',e=>{
   const f=e.target.files[0]; if(f) handleUpload(e.target.dataset.up,f);
@@ -803,7 +816,7 @@ function recompute(){
   if(DATA.plan && DATA.plan.annual && S.year!==DATA.plan.year){ S.year=DATA.plan.year; $('year').value=S.year; }
   if(DATA.plan && DATA.plan.byCat){
     const all=Object.keys(DATA.plan.byCat);
-    if(!Array.isArray(S.cats) || !S.cats.some(c=>all.includes(c))) S.cats=all;
+    if(!Array.isArray(S.cats) || !S.cats.some(c=>all.includes(c))) S.cats=all.filter(c=>!((DATA.plan.defaultOff||[]).includes(c)));
     DATA.plan.plan=mergeCats(DATA.plan.byCat);
     DATA.plan.models=Object.keys(DATA.plan.plan).length;
   }
