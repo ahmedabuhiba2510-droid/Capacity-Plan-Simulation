@@ -457,10 +457,22 @@ function parseAnnualPlan(wb){
   for(const name of wb.SheetNames){
     if(SKIP.test(name.trim())) continue;
     const rows=sheetRows(wb,name);
-    const hi=findHeader(rows,h=>h.some(x=>/^(model|model no|code|technical)$/i.test(x)) && h.filter(x=>/^\d{4}\s*q$/i.test(x)).length>=2);
+    const isYr=h=>h.filter(x=>/^\d{4}\s*q$/i.test(x)).length>=2;
+    const hi=findHeader(rows,isYr);   // the row with the year columns
     if(hi<0) continue;
     const hdr=rows[hi].map(txt);
-    const ci=hdr.findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+    let ci=hdr.findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+    if(ci<0){
+      // the model header can sit in a row above the year row (e.g. "Model No" on row 3, "2027 Q..." on row 4)
+      for(let k=hi-1;k>=Math.max(0,hi-4)&&ci<0;k--) ci=(rows[k]||[]).map(txt).findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+    }
+    if(ci<0){
+      // no header at all: the column left of the first year column that holds the most text codes
+      const first=hdr.findIndex(x=>/^\d{4}\s*q$/i.test(x));
+      let best=-1,bc=0; for(let j=0;j<first;j++){ const c=rows.slice(hi+1,hi+60).filter(r=>typeof (r||[])[j]==='string'&&r[j].trim()).length; if(c>bc){ bc=c; best=j; } }
+      ci=best;
+    }
+    if(ci<0) continue;
     const yc=[]; hdr.forEach((x,j)=>{ const m=/^(\d{4})\s*q$/i.exec(x); if(m) yc.push({j,y:+m[1]}); });
     yc.sort((a,b)=>a.y-b.y);
     if(!yc.length||yc.length>12) continue;
@@ -475,10 +487,13 @@ function parseAnnualPlan(wb){
     if(Object.keys(byCat).length) found.push({name,byCat,years:yc.map(o=>o.y)});
   }
   if(!found.length) return null;
-  const years=found[0].years;
+  // sheets that share the same year columns (the most common set) make the plan; others (old years, summaries) are ignored
+  const sig={}; found.forEach(f=>{ const k=f.years.join(); sig[k]=(sig[k]||0)+Object.values(f.byCat).reduce((t,m)=>t+Object.keys(m).length,0); });
+  const best=Object.keys(sig).sort((x,y)=>sig[y]-sig[x])[0];
+  const use=found.filter(f=>f.years.join()===best), years=use[0].years;
   const byCat={};
-  found.forEach(f=>{ if(f.years.join()!==years.join()) return; Object.entries(f.byCat).forEach(([c,m])=>{ byCat[c]=m; }); });
-  return {byCat, plan:{}, sheets:found.map(f=>f.name), year:years[0], years, annual:true, models:0, names:{}};
+  use.forEach(f=>Object.entries(f.byCat).forEach(([c,m])=>{ byCat[c]=m; }));
+  return {byCat, plan:{}, sheets:use.map(f=>f.name), year:years[0], years, annual:true, models:0, names:{}};
 }
 function parsePlan(wb){
   const ann=parseAnnualPlan(wb); if(ann) return ann;
