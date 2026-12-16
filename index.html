@@ -84,6 +84,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="inputs">Inputs</button>
+  <button role="tab" aria-selected="false" data-tab="pend" id="pendTab">Pending</button>
   <button role="tab" aria-selected="false" data-tab="dash">Dashboard</button>
   <button role="tab" aria-selected="false" data-tab="mc">Machine capacity</button>
   <button role="tab" aria-selected="false" data-tab="lab">Labor capacity</button>
@@ -107,7 +108,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <div class="toolbar" style="margin:6px 0 0"><label>ACS components: divide BOM quantity by <input type="number" class="in" id="acsDiv" value="1" min="1" step="1" style="width:110px"></label></div>
     <div class="note">ACS items (AC stand accessories): the page sets this by itself when it reads the BOM. If the ACS quantities look like per 1000 pieces (as in the raw SAP export) it divides by 1000, otherwise by 1. Change it here only if you know better.</div>
     <div class="stats" id="stats"></div>
-    <div class="note">Plan: a sheet with a "code", "Technical" or "Model No" column and 12 monthly columns. If the workbook has a "Total Plan" sheet it is used alone, otherwise all plan sheets are added. BOM: Material, Component and Component quantity. Routing: Material, Work Center and either Machine/Labor columns or SAP Activity Type / Standard Value pairs (first pair = labor, second = machine, in minutes per piece). Labor available (optional): an HR export with Cost Center, Work Contract and Position columns; only direct labor (مباشر) rows are counted. Without it every tab works except Labor category.</div>
+    <div class="note">Plan: a sheet with a "code", "Technical" or "Model No" column and 12 monthly columns. An annual plan is also understood: a "Model" column with year columns such as "2027 Q" … "2031 Q" (sheets such as Data, TTL, Sheet1, Price are ignored); then every table and chart shows one column per year. If the workbook has a "Total Plan" sheet it is used alone, otherwise all plan sheets are added. BOM: Material, Component and Component quantity. Routing: Material, Work Center and either Machine/Labor columns or SAP Activity Type / Standard Value pairs (first pair = labor, second = machine, in minutes per piece). Labor available (optional): an HR export with Cost Center, Work Contract and Position columns; only direct labor (مباشر) rows are counted. Without it every tab works except Labor category.</div>
   </div>
 
   <div class="card">
@@ -144,10 +145,10 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 
   <div class="card">
     <h2>Working days</h2>
-    <div class="sub" style="margin:0 0 8px">Sunday to Thursday, minus the public holidays you select below. Holidays are listed for 2027 only.</div>
+    <div class="sub" id="wdSub" style="margin:0 0 8px">Sunday to Thursday, minus the public holidays you select below. Holidays are listed for 2027 only.</div>
     <div class="tablewrap"><table id="wdTable"></table></div>
     <div class="hol" id="holList" style="margin-top:10px"></div>
-    <div style="margin-top:10px"><button type="button" id="wdReset">Reset working days to calendar</button></div>
+    <div style="margin-top:10px"><button type="button" id="wdReset">Reset working days to default</button></div>
     <div class="note">The 19 May holiday applies to the public sector only and is off by default. Turn it on if needed.</div>
   </div>
 </section>
@@ -159,7 +160,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <div class="seg" id="dKind"><button type="button" aria-pressed="true" data-k="mc">Machine</button><button type="button" aria-pressed="false" data-k="lab">Labor</button></div>
       <label>Work center <select class="in" id="dWc"></select></label>
       <label>Model <select class="in" id="dModel"></select></label>
-      <label>Month <select class="in" id="dMonth"></select></label>
+      <label><span id="dMonthLbl">Month</span> <select class="in" id="dMonth"></select></label>
       <button type="button" id="dReset">Reset filters</button>
     </div>
     <div class="kpis" id="dKpis"></div>
@@ -309,6 +310,33 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     </ul>
   </details>
 </section>
+<section class="panel" id="p-pend">
+  <div class="card"><h2>Pending: plan models with no BOM</h2>
+    <div class="note" id="pendNote"></div>
+    <div class="kpis" id="pendK" style="margin:8px 0"></div>
+    <div class="tablewrap"><table id="pendTable"></table></div>
+    <div class="note">Checkpoint: every model of the production plan is looked up in the BOM. A model with no BOM cannot be exploded into components, so it adds no load until you give it an equivalent model that has a BOM. Type the equivalent model code (the list suggests the models that have a BOM); the plan quantity of the pending model is then calculated as if it were the equivalent model, in every tab. Clear the box to remove the equivalent.</div>
+    <datalist id="bomModels"></datalist>
+  </div>
+  <div class="card"><h2>Pending: routing checks</h2>
+    <div class="note" id="pendRtNote"></div>
+    <div class="kpis" id="pendRtK" style="margin:8px 0"></div>
+    <h3 style="margin:14px 0 4px;font-size:14px">1. Plan models with no routing</h3>
+    <div class="note" id="pendNRn"></div>
+    <div class="tablewrap"><table id="pendNR"></table></div>
+    <h3 style="margin:18px 0 4px;font-size:14px">2. Duplicate routing: the same part twice on the same work center</h3>
+    <div class="note">A part can have routing on several work centers, but only one routing line on each work center. Until you choose the line to use, all lines are added (that double counts the load).</div>
+    <div class="note" id="pendDupN"></div>
+    <div class="tablewrap"><table id="pendDup"></table></div>
+    <h3 style="margin:18px 0 4px;font-size:14px">3. Semi-finished / finished parts with demand but no routing</h3>
+    <div class="note" id="pendGroups" style="line-height:2"></div>
+    <div class="toolbar" style="margin:6px 0"><input type="search" id="pendPartQ" placeholder="Search by part code"><label><input type="checkbox" id="pendShowExt"> Show parts marked as made in a sister plant / supplied</label></div>
+    <div class="note" id="pendPartN"></div>
+    <div class="tablewrap"><table id="pendParts"></table></div>
+    <div class="note">A semi-finished part that has no routing here can be made in another plant of the Arab group: tick the material group (or the single part) as made in a sister plant / supplied and it is no longer pending. Groups whose name contains FEED are ticked by default, because supplied feed items have no routing here; untick them if they should be routed in this plant. Equivalent routing: type the model or part whose routing should be used. The pending model or part is then calculated with that routing (same minutes on the same work centers) in every tab. Clear the box to remove it.</div>
+    <datalist id="rtModels"></datalist>
+  </div>
+</section>
 <section class="panel" id="p-mdays">
   <div class="card"><h2>Man-days per shift per finished unit</h2>
     <div class="toolbar" style="margin:6px 0"><label>Labor hours per shift <input type="number" class="in" id="mdHours" value="7" min="0.1" step="0.1" style="width:110px"></label></div>
@@ -325,8 +353,18 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 </section>
 
 <script>
-const MAR=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const MFULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MAR0=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MFULL0=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MAR=MAR0.slice(), MFULL=MFULL0.slice();
+let ANN=false, YEARS=[];   // annual mode: the 12 slots hold years of a multi-year plan
+function setSlots(){
+  const ann=!!(DATA.plan&&DATA.plan.annual);
+  ANN=ann; YEARS=ann?DATA.plan.years.slice():[];
+  MAR.length=0; MFULL.length=0;
+  if(ann){ YEARS.forEach(y=>{ MAR.push(String(y)); MFULL.push(String(y)); }); if(S.m>=YEARS.length) S.m=0; }
+  else { MAR0.forEach(x=>MAR.push(x)); MFULL0.forEach(x=>MFULL.push(x)); }
+}
+const UW=()=>ANN?'year':'month';
 const HOLIDAYS=[
  {d:'01-07',n:'Coptic Christmas',on:true},{d:'01-25',n:'Police Day',on:true},
  {d:'03-09',n:'Eid al-Fitr - Day 1',on:true},{d:'03-10',n:'Eid al-Fitr - Day 2',on:true},{d:'03-11',n:'Eid al-Fitr - Day 3',on:true},
@@ -347,19 +385,22 @@ const n1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('en-US',{maximumFractio
 const $=id=>document.getElementById(id);
 
 // ---------- state ----------
-const S={year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null)};
+const S={year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null), eq:{}, eqR:{}, dupSel:{}, extGrp:{}, extPart:{}, showExt:false};
 const DATA={plan:null, bom:null, routing:null, hr:null};
+let PEND=[], PEND_NR=[], PEND_DUP=[], ROPS=[];
 let POOL={}, LWCS=[], HRLINK=false;
 let COMP={}, REQM={}, REQL={}, WCS=[], WD=zeros(), WDCAL=zeros();
 
 // scope: which month indexes are included in the calculation
 function scope(){
+  if(ANN) return S.period==='month' ? [Math.min(S.m,YEARS.length-1)] : YEARS.map((_,i)=>i);
   if(S.period==='year') return [0,1,2,3,4,5,6,7,8,9,10,11];
   if(S.period==='quarter') return [S.q*3, S.q*3+1, S.q*3+2];
   return [S.m];
 }
 function scopeLabel(){
   const sc=scope();
+  if(ANN) return S.period==='month' ? 'Year '+MFULL[sc[0]] : 'All years '+YEARS[0]+'–'+YEARS[YEARS.length-1];
   if(S.period==='year') return 'Full year '+S.year+' (Jan–Dec)';
   if(S.period==='quarter') return 'Q'+(S.q+1)+' '+S.year+' ('+MAR[sc[0]]+'–'+MAR[sc[2]]+')';
   return MFULL[S.m]+' '+S.year;
@@ -370,7 +411,7 @@ const sumS=arr=>scope().reduce((s,i)=>s+(arr[i]||0),0);
 const STORE_KEY='capacity_plan_sim_v3';
 function saveState(){
   try{
-    localStorage.setItem(STORE_KEY, JSON.stringify({year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,DATA}));
+    localStorage.setItem(STORE_KEY, JSON.stringify({year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart,DATA}));
   }catch(e){ /* storage full or unavailable: keep working in memory */ }
 }
 function loadState(){
@@ -381,8 +422,13 @@ function loadState(){
     if(Array.isArray(st.holOn) && st.holOn.length===HOLIDAYS.length) S.holOn=st.holOn;
     if(st.wc) Object.keys(st.wc).forEach(c=>{ S.wc[c]=st.wc[c]; });
     if(Array.isArray(st.cats)) S.cats=st.cats;
+    if(st.eq&&typeof st.eq==='object') S.eq=st.eq;
+    if(st.eqR&&typeof st.eqR==='object') S.eqR=st.eqR;
+    if(st.dupSel&&typeof st.dupSel==='object') S.dupSel=st.dupSel;
+    if(st.extGrp&&typeof st.extGrp==='object') S.extGrp=st.extGrp;
+    if(st.extPart&&typeof st.extPart==='object') S.extPart=st.extPart;
     if(Array.isArray(st.wdOv)&&st.wdOv.length===12) S.wdOv=st.wdOv;
-    if(st.DATA){ DATA.plan=st.DATA.plan||null; DATA.bom=st.DATA.bom||null; DATA.routing=st.DATA.routing||null; }
+    if(st.DATA){ DATA.plan=st.DATA.plan||null; setSlots(); DATA.bom=st.DATA.bom||null; DATA.routing=st.DATA.routing||null; }
     $('year').value=S.year; $('shiftH').value=S.shiftH; $('acsDiv').value=S.acsDiv;
     ['st-plan','st-bom','st-routing'].forEach((id,i)=>{ const d=[DATA.plan,DATA.bom,DATA.routing][i]; if(d) setStatus(id,'Restored from this browser','ok'); });
   }catch(e){ /* ignore corrupted storage */ }
@@ -395,23 +441,65 @@ function num(x){
   if(typeof x==='string'){ const s=x.replace(/,/g,'').trim(); if(s!=='' && isFinite(+s)) return +s; }
   return null;
 }
+const MON_RE=[/^jan|^يناير|^كانون ?الثاني/i,/^feb|^فبراير|^شباط/i,/^mar|^مارس|^آذار/i,/^apr|^أبريل|^ابريل|^نيسان/i,/^may|^مايو|^أيار/i,/^jun|^يونيو|^يونيه|^حزيران/i,/^jul|^يوليو|^يوليه|^تموز/i,/^aug|^أغسطس|^اغسطس|^آب/i,/^sep|^سبتمبر|^أيلول/i,/^oct|^أكتوبر|^اكتوبر|^تشرين ?الأول/i,/^nov|^نوفمبر|^تشرين ?الثاني/i,/^dec|^ديسمبر|^كانون ?الأول/i];
+const monthOfText=x=>{ if(typeof x!=='string') return -1; const t=x.trim(); if(!t||t.length>22||/total|ttl|sum|avg|اجمالي|إجمالي/i.test(t)) return -1; return MON_RE.findIndex(r=>r.test(t)); };
 const isDateHdr=x=>x instanceof Date || (typeof x==='string' && /^\d{4}-\d{2}-\d{2}/.test(x.trim()));
-const hdrYear=x=>x instanceof Date? x.getFullYear() : +String(x).slice(0,4);
+const isMonthHdr=x=>isDateHdr(x)||monthOfText(x)>=0;
+const monthIdxOf=x=>x instanceof Date? x.getMonth() : (isDateHdr(x)? (+String(x).slice(5,7)-1) : monthOfText(x));
+const hdrYear=x=>x instanceof Date? x.getFullYear() : (isDateHdr(x)? +String(x).slice(0,4) : (/(\d{4})/.exec(String(x))||[])[1]|0 || (/-(\d{2})\b/.exec(String(x))? 2000+ +/-(\d{2})\b/.exec(String(x))[1] : 0));
+const CODE_RE=/^(code|technical|model no|model|material|item|sku|الموديل|كود|الكود)$/i;
 function findHeader(rows,pred){ const lim=Math.min(rows.length,120); for(let i=0;i<lim;i++){ if(pred((rows[i]||[]).map(txt))) return i; } return -1; }
 function sheetRows(wb,name){ return XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null}); }
 
-function parsePlan(wb){
+function parseAnnualPlan(wb){
+  const SKIP=/^(data|ttl|sheet\d*|dashboard|summ?ery|price|capacity)$/i;
   const found=[];
   for(const name of wb.SheetNames){
+    if(SKIP.test(name.trim())) continue;
     const rows=sheetRows(wb,name);
-    const hi=findHeader(rows,h=>h.includes('code')||h.includes('Technical')||h.includes('Model No'));
+    const hi=findHeader(rows,h=>h.some(x=>/^(model|model no|code|technical)$/i.test(x)) && h.filter(x=>/^\d{4}\s*q$/i.test(x)).length>=2);
     if(hi<0) continue;
     const hdr=rows[hi].map(txt);
-    const ci=hdr.findIndex(h=>h==='code'||h==='Technical'||h==='Model No');
+    const ci=hdr.findIndex(x=>/^(model|model no|code|technical)$/i.test(x));
+    const yc=[]; hdr.forEach((x,j)=>{ const m=/^(\d{4})\s*q$/i.exec(x); if(m) yc.push({j,y:+m[1]}); });
+    yc.sort((a,b)=>a.y-b.y);
+    if(!yc.length||yc.length>12) continue;
+    const byCat={};
+    for(const r of rows.slice(hi+1)){
+      const code=txt(r[ci]).toUpperCase(); if(!code) continue;
+      const vals=zeros(); yc.forEach((o,k)=>{ vals[k]=num(r[o.j])||0; });
+      if(!vals.some(v=>v)) continue;
+      const bc=(byCat[name]=byCat[name]||{});
+      bc[code]=bc[code]? bc[code].map((v,i)=>v+vals[i]) : vals;
+    }
+    if(Object.keys(byCat).length) found.push({name,byCat,years:yc.map(o=>o.y)});
+  }
+  if(!found.length) return null;
+  const years=found[0].years;
+  const byCat={};
+  found.forEach(f=>{ if(f.years.join()!==years.join()) return; Object.entries(f.byCat).forEach(([c,m])=>{ byCat[c]=m; }); });
+  return {byCat, plan:{}, sheets:found.map(f=>f.name), year:years[0], years, annual:true, models:0, names:{}};
+}
+function parsePlan(wb){
+  const ann=parseAnnualPlan(wb); if(ann) return ann;
+  const found=[];
+  const STRICT=/^(code|Technical|Model No)$/;
+  for(const rx of [STRICT,CODE_RE]){
+  if(found.length) break;
+  for(const name of wb.SheetNames){
+    const rows=sheetRows(wb,name);
+    const hi=findHeader(rows,h=>h.some(x=>rx.test(x)));
+    if(hi<0) continue;
+    const hdr=rows[hi].map(txt);
+    const ci=hdr.findIndex(h=>rx.test(h));
     const catCol=hdr.findIndex(h=>/^(categor(y|ies)?|cat|كاتيجوري|كات)$/i.test(h.trim()));
-    const dc=[]; (rows[hi]||[]).forEach((x,j)=>{ if(j>ci && isDateHdr(x)) dc.push(j); });
+    const dc=[]; (rows[hi]||[]).forEach((x,j)=>{ if(j>ci && isMonthHdr(x)) dc.push(j); });
     if(dc.length<12) continue;
-    const cols=dc.slice(0,12), year=hdrYear(rows[hi][cols[0]]);
+    // place each column in its month slot (works for dates and for text headers such as Jan, January, يناير)
+    const slot=Array(12).fill(-1);
+    dc.forEach(j=>{ const mi=monthIdxOf(rows[hi][j]); if(mi>=0 && slot[mi]<0) slot[mi]=j; });
+    if(slot.some(v=>v<0)) continue;
+    const cols=slot, year=hdrYear(rows[hi][cols[0]])||S.year;
     const byCat={};
     for(const r of rows.slice(hi+1)){
       const code=txt(r[ci]).toUpperCase(); if(!code) continue;
@@ -424,12 +512,29 @@ function parsePlan(wb){
     }
     found.push({name,byCat,year});
   }
+  }
   const names={};
   for(const name of wb.SheetNames){
     if(!/^wc/i.test(name.trim())) continue;
     sheetRows(wb,name).forEach(r=>{ const cells=(r||[]).map(txt).filter(Boolean); const i=cells.findIndex(x=>/^[A-Z0-9]{2,4}\d[A-Z]{2,4}\d{1,3}$/i.test(x)); if(i>=0 && cells[i+1]) names[cells[i].toUpperCase()]=cells[i+1]; });
   }
-  if(!found.length) return null;
+  if(!found.length){
+    // one sheet per month (sheet names such as Jan, February, يناير ...): a code column and a quantity column on each
+    const per=wb.SheetNames.map(n=>({n,m:monthOfText(n.replace(/[\d\-_\s]+/g,' ').trim())})).filter(o=>o.m>=0);
+    if(new Set(per.map(o=>o.m)).size>=2){
+      const byCat={}, cat=(byCat['Plan']={});
+      per.forEach(({n,m})=>{
+        const rows=sheetRows(wb,n); const hi=findHeader(rows,h=>h.some(x=>CODE_RE.test(x))); if(hi<0) return;
+        const hdr=rows[hi].map(txt); const ci=hdr.findIndex(h=>CODE_RE.test(h));
+        let qi=hdr.findIndex(h=>/^(qty|quantity|plan|plan qty|total|الكمية|الخطة|الاجمالي)$/i.test(h));
+        if(qi<0) qi=hdr.findIndex((h,j)=>j>ci && rows.slice(hi+1,hi+30).some(r=>num(r[j])!=null));
+        if(qi<0) return;
+        rows.slice(hi+1).forEach(r=>{ const code=txt(r[ci]).toUpperCase(); const v=num(r[qi])||0; if(!code||!v) return; const a=(cat[code]=cat[code]||zeros()); a[m]+=v; });
+      });
+      if(Object.keys(cat).length){ const yr=(/(\d{4})/.exec(wb.SheetNames.join(' '))||[])[1]; return {byCat, plan:{}, sheets:per.map(o=>o.n), year:+yr||S.year, models:0, names:{}}; }
+    }
+    return null;
+  }
   const total=found.find(f=>/total plan/i.test(f.name));
   const use=total? [total] : found;
   const byCat={};
@@ -439,6 +544,111 @@ function parsePlan(wb){
   }));
   return {byCat, plan:{}, sheets:use.map(f=>f.name), year:use[0].year, models:0, names};
 }
+// checkpoint: plan models with no BOM. A model with an equivalent model (S.eq) is calculated as that model.
+function applyEquiv(){
+  PEND=[];
+  if(!DATA.plan||!DATA.bom||!DATA.plan.plan) return;
+  const bom=DATA.bom.bom, plan=DATA.plan.plan, has=k=>!!(bom[k]&&bom[k].length);
+  const catOf=m=>Object.keys(DATA.plan.byCat).filter(c=>DATA.plan.byCat[c][m]).join(', ');
+  Object.keys(plan).forEach(m=>{
+    if(has(m)) return;
+    const q=plan[m], e=String(S.eq[m]||'').toUpperCase().trim();
+    const ok=!!e && e!==m && has(e);
+    PEND.push({m,cat:catOf(m),qty:q.slice(),eq:e,ok});
+    if(ok){ plan[e]=plan[e]? plan[e].map((x,i)=>x+q[i]) : q.slice(); delete plan[m]; }
+  });
+}
+// routing checkpoints: (1) the same part twice on the same work center = duplicate (you pick the line to keep);
+// (2) a plan model or a part with no routing can borrow the routing of an equivalent model/part (S.eqR)
+function buildRops(){
+  ROPS=[]; PEND_DUP=[]; PEND_NR=[];
+  if(!DATA.routing) return;
+  const base=DATA.routing.ops, grp={}, drop=new Set();
+  base.forEach((o,i)=>{ const k=o.comp+'|'+o.wc; (grp[k]=grp[k]||[]).push(i); });
+  Object.entries(grp).forEach(([k,ix])=>{
+    if(ix.length<2) return;
+    const sel=S.dupSel[k], ok=sel!=null && sel>=0 && sel<ix.length;
+    PEND_DUP.push({k,comp:base[ix[0]].comp,wc:base[ix[0]].wc,lines:ix.map(i=>base[i]),sel:ok?sel:null});
+    if(ok) ix.forEach((i,j)=>{ if(j!==sel) drop.add(i); });
+  });
+  base.forEach((o,i)=>{ if(!drop.has(i)) ROPS.push(o); });
+  const byComp={}; ROPS.forEach(o=>{ (byComp[o.comp]=byComp[o.comp]||[]).push(o); });
+  Object.entries(S.eqR).forEach(([x,y])=>{ if(byComp[x]||!byComp[y]||x===y) return; byComp[y].forEach(o=>ROPS.push(Object.assign({},o,{comp:x,eqOf:y}))); });
+  if(DATA.plan&&DATA.plan.plan){
+    const haveBase=new Set(base.map(o=>o.comp));
+    Object.entries(DATA.plan.plan).forEach(([m,q])=>{
+      if(haveBase.has(m)) return;
+      const e=String(S.eqR[m]||'').trim().toUpperCase();
+      PEND_NR.push({m,qty:q.slice(),eq:e,ok:!!e&&e!==m&&haveBase.has(e)});
+    });
+  }
+}
+function renderPend2(){
+  const rt=!!DATA.routing;
+  $('pendRtNote').textContent=rt?'':'Upload the routing to run the routing checks.';
+  const hasRt=rt?[...new Set(DATA.routing.ops.map(o=>o.comp))].sort():[];
+  $('rtModels').innerHTML=hasRt.map(k=>`<option value="${esc(k)}">`).join('');
+  const inp=(attr,key,val)=>`<input class="in" type="text" ${attr}="${esc(key)}" list="rtModels" value="${esc(val||'')}" placeholder="type or pick an item with routing" style="min-width:210px">`;
+  const yrs=MAR.length;
+  // models with no routing
+  const hd1=`<thead><tr><th class="txt">#</th><th class="txt">Model</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total qty</th><th class="txt">Equivalent routing of (model or part)</th><th class="txt">Status</th></tr></thead>`;
+  $('pendNR').innerHTML=!rt||!DATA.plan?'':(PEND_NR.length? hd1+'<tbody>'+PEND_NR.map((p,i)=>`<tr><td>${i+1}</td><td class="code">${esc(p.m)}</td>${p.qty.slice(0,yrs).map(v=>`<td>${n0(v)}</td>`).join('')}<td><b>${n0(sum(p.qty))}</b></td><td class="txt">${inp('data-eqr',p.m,S.eqR[p.m])}</td><td class="${p.ok?'ok':(p.eq?'over':'na')}">${p.ok?'Using routing of '+esc(p.eq):(p.eq?'No routing for '+esc(p.eq):'Pending')}</td></tr>`).join('')+'</tbody>' : '');
+  $('pendNRn').textContent=!rt||!DATA.plan?'':(PEND_NR.length?'':'Every model of the plan has a routing.');
+  // duplicates
+  const hd2=`<thead><tr><th class="txt">#</th><th class="txt">Part</th><th class="txt">Work center</th><th class="txt">Routing lines (labor min / machine min)</th><th class="txt">Line to use</th><th class="txt">Status</th></tr></thead>`;
+  $('pendDup').innerHTML=!rt?'':(PEND_DUP.length? hd2+'<tbody>'+PEND_DUP.map((p,i)=>`<tr><td>${i+1}</td><td class="code">${esc(p.comp)}</td><td class="code">${esc(p.wc)}</td><td class="txt">${p.lines.map((o,j)=>`#${j+1}: ${n3(o.lt)} / ${n3(o.mt)}`).join('<br>')}</td><td class="txt"><select class="in" data-dup="${esc(p.k)}"><option value="">All lines are added (current)</option>${p.lines.map((o,j)=>`<option value="${j}" ${p.sel===j?'selected':''}>Use line #${j+1} only</option>`).join('')}</select></td><td class="${p.sel!=null?'ok':'over'}">${p.sel!=null?'Line #'+(p.sel+1)+' used':'Pending'}</td></tr>`).join('')+'</tbody>' : '');
+  $('pendDupN').textContent=!rt?'':(PEND_DUP.length?'':'No part has two routing lines on the same work center.');
+  // parts with demand and no routing
+  // A semi-finished part with no routing in this plant may be made in a sister plant of the group (or be a supplied "feed" item):
+  // it is then not pending. Decided per material group (S.extGrp) and, if needed, per part (S.extPart).
+  let parts=[], groupsCnt={};
+  const GR=(DATA.bom&&DATA.bom.groups)||{};
+  const extG=g=>S.extGrp[g]!=null?S.extGrp[g]:/FEED/i.test(g||'');
+  const isExt=p=>S.extPart[p.c]!=null?S.extPart[p.c]:extG(p.g);
+  if(rt&&DATA.bom){
+    const haveBase=new Set(DATA.routing.ops.map(o=>o.comp));
+    // only semi-finished / finished parts need a routing (SAP types ZHLB/HALB/FERT...); raw material, purchased parts, packaging do not
+    const TY=DATA.bom.types||{}, hasT=!!DATA.bom.hasTypes;
+    const semi=c=>hasT ? /HLB|HALB|FERT|FRT|FIN/.test(TY[c]||'') : !!(DATA.bom.bom[c]&&DATA.bom.bom[c].length);
+    parts=Object.entries(COMP).map(([c,q])=>({c,qty:sum(q),ty:TY[c]||'',g:GR[c]||'',bom:!!(DATA.bom.bom[c]&&DATA.bom.bom[c].length)})).filter(p=>p.qty>0&&!haveBase.has(p.c)&&!(DATA.plan&&DATA.plan.plan[p.c])&&semi(p.c));
+    parts.sort((a,b)=>b.qty-a.qty);
+    parts.forEach(p=>{ p.ext=isExt(p); const k=p.g||'(none)'; (groupsCnt[k]=groupsCnt[k]||{n:0,ext:0}); groupsCnt[k].n++; if(p.ext) groupsCnt[k].ext++; });
+  }
+  const eqDone=p=>ROPS.some(o=>o.comp===p.c&&o.eqOf);
+  const pendParts=parts.filter(p=>!p.ext&&!eqDone(p));
+  $('pendGroups').innerHTML=!rt||!parts.length?'':'<b>Material groups made in a sister plant or supplied (not pending):</b> '+Object.keys(groupsCnt).sort().map(g=>`<label style="display:inline-flex;gap:5px;align-items:center;margin:3px 14px 3px 0"><input type="checkbox" data-grp="${esc(g)}" ${extG(g==='(none)'?'':g)?'checked':''}> ${esc(g)} <span class="note">(${groupsCnt[g].n})</span></label>`).join('');
+  const q=($('pendPartQ').value||'').trim().toUpperCase();
+  const shown=parts.filter(p=>(S.showExt||!p.ext)&&(!q||p.c.includes(q)||String(S.eqR[p.c]||'').toUpperCase().includes(q)));
+  const cap=shown.slice(0,300);
+  const withEq=parts.filter(p=>eqDone(p)).length;
+  $('pendPartN').textContent=!rt?'':parts.length+' semi-finished / finished parts have demand but no routing in this plant'+(DATA.bom&&DATA.bom.hasTypes?'':' (the BOM file has no "Material type" column, so parts with their own BOM are used as the semi-finished ones)')+'. Of them '+parts.filter(p=>p.ext).length+' are marked as made in a sister plant / supplied, '+withEq+' solved with an equivalent routing, '+pendParts.length+' pending. Raw materials and purchased parts are not listed because they do not need a routing. Showing '+cap.length+' of '+shown.length+(shown.length>300?' (use the search box)':'')+'.';
+  const hd3=`<thead><tr><th class="txt">#</th><th class="txt">Part</th><th class="txt">Material type</th><th class="txt">Material group</th><th>Total demand (pcs)</th><th class="txt">Made in a sister plant / supplied</th><th class="txt">Equivalent routing of (model or part)</th><th class="txt">Status</th></tr></thead>`;
+  $('pendParts').innerHTML=!rt||!cap.length?'':hd3+'<tbody>'+cap.map((p,i)=>{ const e=String(S.eqR[p.c]||'').toUpperCase(), ok=eqDone(p); return `<tr><td>${i+1}</td><td class="code">${esc(p.c)}</td><td class="txt">${esc(p.ty||(p.bom?'Has BOM':'-'))}</td><td class="txt">${esc(p.g||'-')}</td><td>${n0(p.qty)}</td><td class="txt"><input type="checkbox" data-ext="${esc(p.c)}" ${p.ext?'checked':''}> ${p.ext?'Yes':'No'}</td><td class="txt">${inp('data-eqr',p.c,S.eqR[p.c])}</td><td class="${p.ext?'na':ok?'ok':(e?'over':'na')}">${p.ext?'Sister plant / supplied':ok?'Using routing of '+esc(e):(e?'No routing for '+esc(e):'Review')}</td></tr>`; }).join('')+'</tbody>';
+  const open=(PEND?PEND.filter(p=>!p.ok).length:0)+PEND_NR.filter(p=>!p.ok).length+PEND_DUP.filter(p=>p.sel==null).length+pendParts.length;
+  $('pendTab').textContent='Pending'+((DATA.plan&&DATA.bom)||rt?' ('+open+')':'');
+  $('pendRtK').innerHTML=!rt?'':[['Models with no routing',n0(PEND_NR.filter(p=>!p.ok).length)],['Duplicate routing (open)',n0(PEND_DUP.filter(p=>p.sel==null).length)],['Semi-finished parts with no routing',n0(pendParts.length)],['Marked as sister plant / supplied',n0(parts.filter(p=>p.ext).length)]].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+}
+function renderPend(){
+  const tb=$('pendTable'); if(!tb) return;
+  const missing=!DATA.plan||!DATA.bom;
+  const open=PEND.filter(p=>!p.ok).length, done=PEND.length-open;
+  $('pendNote').textContent=missing?'Upload the production plan and the BOM to run the check.':(PEND.length?'':'Every model of the plan has a BOM.');
+  $('pendK').innerHTML=missing?'':[['Plan models',n0(DATA.plan.models)],['With BOM',n0(DATA.plan.models-PEND.length)],['Pending (no BOM)',n0(open)],['Solved with an equivalent',n0(done)]].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  if(missing||!PEND.length){ tb.innerHTML=''; return; }
+  const bomList=Object.keys(DATA.bom.bom).filter(k=>DATA.bom.bom[k].length&&DATA.plan.plan[k]!==undefined||false).sort();
+  $('bomModels').innerHTML=Object.keys(DATA.plan.plan).filter(k=>DATA.bom.bom[k]&&DATA.bom.bom[k].length).sort().map(k=>`<option value="${esc(k)}">`).join('');
+  const yrs=MAR.length;
+  const head=`<thead><tr><th class="txt">#</th><th class="txt">Model</th><th class="txt">Category</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total qty</th><th class="txt">Equivalent model (has BOM)</th><th class="txt">Status</th></tr></thead>`;
+  const body=PEND.map((p,i)=>`<tr><td>${i+1}</td><td class="code">${esc(p.m)}</td><td class="txt">${esc(p.cat)}</td>${p.qty.slice(0,yrs).map(v=>`<td>${n0(v)}</td>`).join('')}<td><b>${n0(sum(p.qty))}</b></td><td class="txt"><input class="in" type="text" data-eq="${esc(p.m)}" list="bomModels" value="${esc(S.eq[p.m]||'')}" placeholder="type or pick a model" style="min-width:190px"></td><td class="${p.ok?'ok':(p.eq?'over':'na')}">${p.ok?'Using '+esc(p.eq):(p.eq?'No BOM for '+esc(p.eq):'Pending')}</td></tr>`).join('');
+  tb.innerHTML=head+'<tbody>'+body+'</tbody>';
+}
+['pendNR','pendParts'].forEach(id=>$(id).addEventListener('change',e=>{ const x=e.target.dataset&&e.target.dataset.eqr; if(!x) return; const v=e.target.value.trim().toUpperCase(); if(v) S.eqR[x]=v; else delete S.eqR[x]; recompute(); }));
+$('pendDup').addEventListener('change',e=>{ const k=e.target.dataset&&e.target.dataset.dup; if(!k) return; if(e.target.value==='') delete S.dupSel[k]; else S.dupSel[k]=+e.target.value; recompute(); });
+$('pendPartQ').addEventListener('input',()=>renderPend2());
+$('pendShowExt').addEventListener('change',e=>{ S.showExt=e.target.checked; renderPend2(); });
+$('pendGroups').addEventListener('change',e=>{ const g=e.target.dataset&&e.target.dataset.grp; if(g==null) return; S.extGrp[g==='(none)'?'':g]=e.target.checked; Object.keys(S.extPart).forEach(k=>delete S.extPart[k]); recompute(); });
+$('pendParts').addEventListener('change',e=>{ const c=e.target.dataset&&e.target.dataset.ext; if(!c) return; S.extPart[c]=e.target.checked; recompute(); });
+$('pendTable').addEventListener('change',e=>{ const m=e.target.dataset&&e.target.dataset.eq; if(!m) return; const v=e.target.value.trim().toUpperCase(); if(v) S.eq[m]=v; else delete S.eq[m]; recompute(); });
 // merge the plan of the selected categories only (S.cats)
 function mergeCats(byCat){
   const p={};
@@ -466,19 +676,21 @@ function parseBom(wb){
     const hdr=rows[hi].map(txt);
     const cp=hdr.indexOf('Material'), cc=hdr.indexOf('Component'), cq=hdr.findIndex(h=>/^(Comp\. Qty|Component quan)/i.test(h));
     if(cq<0) continue;
-    const cvf=hdr.indexOf('Valid from'), cvt=hdr.indexOf('Valid to');
-    const bom={}; let lines=0;
+    const cvf=hdr.indexOf('Valid from'), cvt=hdr.indexOf('Valid to'), ctp=hdr.findIndex(h=>/^material type$/i.test(h)), cgr=hdr.findIndex(h=>/^material group$/i.test(h));
+    const bom={}, types={}, groups={}; let lines=0;
     for(const r of rows.slice(hi+1)){
       const p=txt(r[cp]).toUpperCase(), c=txt(r[cc]).toUpperCase(), q=num(r[cq]);
       if(!p||!c||q==null) continue;
       if(cvf>=0 && cvt>=0){ const vf=r[cvf], vt=r[cvt]; if(vf instanceof Date && vf>new Date(2027,11,31)) continue; if(vt instanceof Date && vt<new Date(2027,0,1)) continue; }
       (bom[p]=bom[p]||[]).push({c,q}); lines++;
+      if(ctp>=0){ const t=txt(r[ctp]).toUpperCase(); if(t) types[c]=t; }
+      if(cgr>=0){ const g=txt(r[cgr]).toUpperCase(); if(g) groups[c]=g; }
     }
     if(lines){
       const acs=[]; Object.values(bom).forEach(l=>l.forEach(x=>{ if(x.c.startsWith('ACS') && x.q>0) acs.push(x.q); }));
       acs.sort((a,b)=>a-b);
       const acsDiv = acs.length>=5 && acs[Math.floor(acs.length/2)]>=100 ? 1000 : 1;   // ACS quantities written per 1000 parents
-      return {bom, lines, parents:Object.keys(bom).length, sheet:name, acsDiv};
+      return {bom, lines, parents:Object.keys(bom).length, sheet:name, acsDiv, types, groups, hasTypes:Object.keys(types).length>0};
     }
   }
   return null;
@@ -528,14 +740,14 @@ async function handleUpload(kind,file){
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
     DATA[kind]=res;
     if(kind==='bom'){ S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
-    if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+' (year '+res.year+')','ok');
+    if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+(res.annual?' (annual plan '+res.years[0]+'–'+res.years[res.years.length-1]+')':' (year '+res.year+')'),'ok');
     if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')'+(res.acsDiv>1?'. ACS quantities look like per '+res.acsDiv+' pieces, so they are divided by '+res.acsDiv+' (see the setting below).':''),'ok');
     if(kind==='routing') setStatus(id,res.ops.length+' routing lines ('+res.sheet+')','ok');
     if(kind==='hr') setStatus(id,res.total+' direct employees from '+res.source,'ok');
   }catch(e){ DATA[kind]=null; setStatus(id,'Could not read '+file.name+': '+e.message,'err'); }
   recompute();
 
-  if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+DATA.plan.sheets.join(', ')+' (year '+DATA.plan.year+')','ok');
+  if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+DATA.plan.sheets.join(', ')+(DATA.plan.annual?' (annual plan '+DATA.plan.years[0]+'–'+DATA.plan.years[DATA.plan.years.length-1]+')':' (year '+DATA.plan.year+')'),'ok');
 }
 document.querySelectorAll('input[data-up]').forEach(inp=>inp.addEventListener('change',e=>{
   const f=e.target.files[0]; if(f) handleUpload(e.target.dataset.up,f);
@@ -567,34 +779,38 @@ function explode(){
     memo[x]=tot; return tot;
   }
   const keys=new Set([...Object.keys(usedIn), ...Object.keys(plan)]);
-  if(DATA.routing) DATA.routing.ops.forEach(o=>keys.add(o.comp));
+  if(DATA.routing) ROPS.forEach(o=>keys.add(o.comp));
   keys.forEach(k=>{ comp[k]=demand(k,new Set()); });
   return comp;
 }
 function recompute(){
+  setSlots();
+  if(DATA.plan && DATA.plan.annual && S.year!==DATA.plan.year){ S.year=DATA.plan.year; $('year').value=S.year; }
   if(DATA.plan && DATA.plan.byCat){
     const all=Object.keys(DATA.plan.byCat);
     if(!Array.isArray(S.cats) || !S.cats.some(c=>all.includes(c))) S.cats=all;
     DATA.plan.plan=mergeCats(DATA.plan.byCat);
     DATA.plan.models=Object.keys(DATA.plan.plan).length;
   }
+  applyEquiv(); buildRops();
   Object.keys(WCNAME).forEach(k=>{ if(!k.startsWith('CC:')) delete WCNAME[k]; });
   if(DATA.plan&&DATA.plan.names) Object.assign(WCNAME,DATA.plan.names);
-  WCS.forEach(c=>{ if(!WCNAME[c] && SEED_NAMES[c]) WCNAME[c]=SEED_NAMES[c]; });
+  Object.keys(SEED_NAMES).forEach(c=>{ if(!WCNAME[c]) WCNAME[c]=SEED_NAMES[c]; });   // default names (from the factory's WC list); names in the uploaded files or typed by you win
   Object.assign(WCNAME,S.wcNm);
   renderCats();
   COMP=explode();
   REQM={}; REQL={};
   const set=new Set();
-  if(DATA.routing) DATA.routing.ops.forEach(o=>set.add(o.wc));
+  if(DATA.routing) ROPS.forEach(o=>set.add(o.wc));
   WCS=[...set].sort();
   WCS.forEach(c=>{ REQM[c]=zeros(); REQL[c]=zeros(); if(!S.wc[c]){ S.wc[c]={mc:1,lb:0,sh:1,oee:1,mnt:0.03}; } });
   if(DATA.routing){
-    DATA.routing.ops.forEach(op=>{
+    ROPS.forEach(op=>{
       const q=COMP[op.comp]; if(!q) return;
       for(let i=0;i<12;i++){ REQM[op.wc][i]+=q[i]*op.mt/60; REQL[op.wc][i]+=q[i]*op.lt/60; }
     });
   }
+  renderPend(); renderPend2();
   linkLabor();
   MD=computeMdays();
   MH=computeModelHours();
@@ -614,11 +830,11 @@ const SEED_NOCC={};
 // Cost centers from the SAP cost-center list (17P1): Caboly is routed under the Oven Assembly cost center, but has its own.
 const SEED_CC={'CA1ASS01':'17P1203002'};
 const SEED_CCNAME={'17P1203002':'Caboly Assembly','17P1203003':'Press110','17P1201011':'Hood Assembly','17P1201012':'Tornado Cooker Assembly'};
-const SEED_NAMES={'CA1ASS01':'Caboly Assembly (AC Mounting Stand)','CO1PRN04':'Metal Flap','CO1PRS04':'Press 110 Ton'};
+const SEED_NAMES={'CO1ASS01': 'ASSEMBLY L4', 'CO1ASS02': 'ASSEMBLY L2', 'CO1ASS03': 'ASSEMBLY L3', 'CO1DOR01': 'GLUING INNER DOOR', 'CO1DOR02': 'GLUING OUTER DOOR', 'CO1HOB01': 'Hob Assy', 'CO1HOD01': 'HOOD Assy', 'CO1NAM01': 'ENAMEL', 'CO1NAM03': 'Enamel Pan Support', 'CO1PIP01': 'AL. PIPE STRAIGHTENING AND CUTTING', 'CO1PIP02': 'AL. PIPE BENDING', 'CO1PIP03': 'AL. PIPE ENDFORMING', 'CO1PIP04': 'STEEL PIPE BENDING', 'CO1PIP05': 'STEEL PIPE PUNCHING', 'CO1PIP06': 'STEEL PIPE ENDFORMING', 'CO1PRN01': 'FLAT SILK SCREEN', 'CO1PRN02': 'ROUND SILK SCREEN', 'CO1PRS01': 'MECHANICAL PRESS', 'CO1PRS02': 'PROGRESSIVE PRESS', 'CO1PRS03': 'HYDRAULIC PRESS', 'MO1PRS01': 'MECHANICAL PRESS', 'MW1ASS01': 'MICROWAVE ASSEMBLY', 'MW1ASS02': 'Oven Assembly', 'MW1CNC01': 'CNC Forming Machine', 'MW1ELE01': 'Electrostatic MW', 'MW1WEL01': 'Welding Assembly line', 'MW1WEL02': 'Welding Assembly line', 'CA1ASS01': 'Caboly Assembly (AC Mounting Stand)', 'CO1PRN04': 'Metal Flap', 'CO1PRS04': 'Press 110 Ton'};
 const noCC=c=>S.ccOv[c]!==undefined?!!S.ccOv[c]:!!SEED_NOCC[c];
 function linkLabor(){
   POOL={}; HRLINK=false;
-  const ops=DATA.routing?DATA.routing.ops:[];
+  const ops=DATA.routing?ROPS:[];
   WCS.forEach(c=>{ if(S.wc[c]){ delete S.wc[c].auto; delete S.wc[c].split; delete S.wc[c].cc; delete S.wc[c].ccName; delete S.wc[c].ccN; delete S.wc[c].ccHR; } });
   if(DATA.hr && ops.some(o=>o.cc) && DATA.hr.rows.some(r=>r[3])){
     HRLINK=true;
@@ -646,6 +862,22 @@ function linkLabor(){
 const disp=c=>String(c).startsWith('CC:')?((S.wc[c]&&S.wc[c].ccName)||c):c;
 function workDays(){
   const cal=zeros();
+  if(ANN){
+    // annual plan: Sunday-Thursday days of the year minus the ticked fixed-date holidays that fall on a working day
+    YEARS.forEach((y,k)=>{
+      const last=new Date(y,12,0).getDate(); let c=0;
+      for(let mo=0;mo<12;mo++){ const dm=new Date(y,mo+1,0).getDate();
+        for(let d=1;d<=dm;d++){
+          const wd=new Date(y,mo,d).getDay(); if(wd===5||wd===6) continue;
+          const key=String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+          const h=HOLIDAYS.findIndex(x=>x.d===key);
+          if(h>=0 && S.holOn[h]) continue;
+          c++; } }
+      cal[k]=c;
+    });
+    WDCAL=cal;
+    return cal.map((v,m)=>S.wdOv[m]!=null ? S.wdOv[m] : v);
+  }
   for(let m=0;m<12;m++){
     const last=new Date(S.year,m+1,0).getDate(); let c=0;
     for(let d=1;d<=last;d++){
@@ -674,7 +906,7 @@ function lp(l){ if(l==null) return '—'; if(l===Infinity) return 'no capacity';
 
 // ---------- stats and notes ----------
 function renderStats(){
-  const routed=new Set(DATA.routing? DATA.routing.ops.map(o=>o.comp):[]);
+  const routed=new Set(DATA.routing? ROPS.map(o=>o.comp):[]);
   let unrouted=0, unroutedQty=0;
   Object.entries(COMP).forEach(([c,q])=>{ const t=sum(q); if(t>0 && !routed.has(c)){ unrouted++; unroutedQty+=t; } });
   const miss=[]; if(!DATA.plan) miss.push('production plan'); if(!DATA.bom) miss.push('BOM'); if(!DATA.routing) miss.push('routing');
@@ -686,15 +918,17 @@ function renderStats(){
   ];
   $('stats').innerHTML=items.map(([l,v])=>`<div>${l}<b>${v}</b></div>`).join('');
   let note='';
-  if(DATA.plan && DATA.plan.year && DATA.plan.year!==S.year) note='Warning: the plan is for '+DATA.plan.year+' but the selected year is '+S.year+'.';
-  if(S.year!==2027) note = (note?note+' ':'') + 'Holidays are loaded for 2027 only, so this year counts Sunday to Thursday without holidays.';
+  if(!ANN && DATA.plan && DATA.plan.year && DATA.plan.year!==S.year) note='Warning: the plan is for '+DATA.plan.year+' but the selected year is '+S.year+'.';
+  if(ANN) note='Annual plan: '+YEARS.join(', ')+'. Every column is one year; working days per year = Sunday–Thursday days minus the ticked holidays (same fixed dates every year) unless you override them.';
+  else if(S.year!==2027) note = (note?note+' ':'') + 'Holidays are loaded for 2027 only, so this year counts Sunday to Thursday without holidays.';
   $('yearNote').textContent=note;
 }
 
 // ---------- period controls ----------
 function renderPeriod(){
   const seg=$('periodSeg');
-  seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===S.period)));
+  if(ANN && S.period==='quarter') S.period='year';
+  seg.querySelectorAll('button').forEach(b=>{ b.setAttribute('aria-pressed',String(b.dataset.p===S.period)); if(b.dataset.p==='quarter') b.style.display=ANN?'none':''; if(b.dataset.p==='month') b.textContent=ANN?'Single year':'Month'; if(b.dataset.p==='year') b.textContent=ANN?'All years':'Full year'; });
   const sel=$('periodSel');
   if(S.period==='quarter'){
     sel.style.display='';
@@ -708,6 +942,15 @@ function renderPeriod(){
 
 // ---------- inputs tab ----------
 function renderWd(){
+  if(ANN){
+    const row=(lbl,arr,tot)=>`<tr><td class="txt">${lbl}</td>${arr.map(v=>`<td>${n0(v)}</td>`).join('')}<td>${tot}</td></tr>`;
+    const ov=`<tr><td class="txt">Working days per year (type your own; blank = default)</td>${MAR.map((m,i)=>`<td><input type="number" data-m="${i}" min="0" max="366" value="${S.wdOv[i]==null?'':S.wdOv[i]}" placeholder="${WDCAL[i]}" style="width:70px;padding:4px"></td>`).join('')}<td></td></tr>`;
+    $('wdTable').innerHTML=`<thead><tr><th class="txt">Item</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>${row('Default (Sunday–Thursday days of the year, minus the usual public holidays)',WDCAL,sum(WDCAL))}${row('Working days used',WD,sum(WD))}${ov}</tbody>`;
+    $('holList').innerHTML='';
+    $('wdSub').textContent='Annual plan: working days are counted per year (not per month). Type the real number of working days for each year; blank uses the default.';
+    return;
+  }
+  $('wdSub').textContent='Sunday to Thursday, minus the public holidays you select below. Holidays are listed for 2027 only.';
   const row=(lbl,arr,tot)=>`<tr><td class="txt">${lbl}</td>${arr.map(v=>`<td>${n0(v)}</td>`).join('')}<td>${tot}</td></tr>`;
   const ov=`<tr><td class="txt">Override (blank = calendar)</td>${MAR.map((m,i)=>`<td><input type="number" data-m="${i}" min="0" max="31" value="${S.wdOv[i]==null?'':S.wdOv[i]}" placeholder="${WDCAL[i]}" style="width:64px;padding:4px"></td>`).join('')}<td></td></tr>`;
   $('wdTable').innerHTML=`<thead><tr><th class="txt">Item</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>${row('Calendar (Sun-Thu, minus holidays)',WDCAL,sum(WDCAL))}${row('Working days used',WD,sum(WD))}${ov}</tbody>`;
@@ -874,7 +1117,7 @@ function computeMdays(){
     }
   }
   const ltBy={};
-  DATA.routing.ops.forEach(o=>{ (ltBy[o.comp]=ltBy[o.comp]||[]).push(o); });
+  ROPS.forEach(o=>{ (ltBy[o.comp]=ltBy[o.comp]||[]).push(o); });
   Object.keys(DATA.plan.plan).forEach(m=>{
     const memo={};
     // units of x needed for ONE finished unit of m
@@ -1066,11 +1309,11 @@ async function buildImagesSheet(ST){
       meta[kind]=wcs;
       for(const c of wcs){
         const req=MAR.map((_,i)=>reqFor(c,'*',i)), av=availFor(c);
-        const title=kn+' | '+disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | All models | by month';
+        const title=kn+' | '+disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | All models | by '+UW();
         const png=await svgToPng(comboSvg(MAR,req,av,{line:true,slot:56,h:290,unit,label:title}),title);
         items.push({kind,type:'wc',key:c,title,png});
       }
-      for(let mi=0;mi<12;mi++){
+      for(let mi=0;mi<MFULL.length;mi++){
         const req2=wcs.map(w=>reqFor(w,'*',mi)), av2=wcs.map(w=>availFor(w)[mi]);
         const title='All work centers | '+kn+' | '+MFULL[mi]+' | All models';
         const png=await svgToPng(comboSvg(wcs.map(disp),req2,av2,{rot:true,mb:84,slot:46,h:380,unit,label:title}),title);
@@ -1089,11 +1332,11 @@ async function buildImagesSheet(ST){
   const H=ST.get({bd:1,f:'1F3A5F',c:'FFFFFF',b:1,a:'center'}), T=ST.get({bd:1}), LK=ST.get({bd:1,c:'0563C1',b:1,a:'center'}), NA=ST.get({bd:1,c:'8A93A3',a:'center'});
   put(0,0,'Dashboard pictures: every option of the dashboard',ST.get({b:1,sz:12,c:'1F3A5F'}));
   put(1,0,'Period: '+scopeLabel()+'. Each picture is the dashboard chart for one option (model = all models). Click Open to jump to a picture.',ST.get({it:1,c:'647083'}));
-  let r=3; ['Work center','Name','Machine (by month)','Labor (by month)'].forEach((h,i)=>put(r,i,h,H)); r++;
+  let r=3; ['Work center','Name','Machine (by '+UW()+')','Labor (by '+UW()+')'].forEach((h,i)=>put(r,i,h,H)); r++;
   allWc.forEach(w=>{ put(r,0,disp(w),T); put(r,1,WCNAME[w]||'',T);
     ['mc','lab'].forEach((k,j)=>{ const it=find(k,'wc',w); if(it){ put(r,2+j,'Open',LK); links.push([r,2+j,it.row]); } else put(r,2+j,'-',NA); }); r++; });
-  r+=1; ['Month (all work centers)','','Machine','Labor'].forEach((h,i)=>put(r,i,h,H)); r++;
-  for(let mi=0;mi<12;mi++){ put(r,0,MFULL[mi],T); put(r,1,'',T);
+  r+=1; [(ANN?'Year':'Month')+' (all work centers)','','Machine','Labor'].forEach((h,i)=>put(r,i,h,H)); r++;
+  for(let mi=0;mi<MFULL.length;mi++){ put(r,0,MFULL[mi],T); put(r,1,'',T);
     ['mc','lab'].forEach((k,j)=>{ const it=find(k,'month',mi); if(it){ put(r,2+j,'Open',LK); links.push([r,2+j,it.row]); } else put(r,2+j,'-',NA); }); r++; }
   items.forEach(it=>{ put(it.row,0,it.title,ST.get({b:1,sz:11,c:'1F3A5F'})); put(it.row+1,0,'Back to index',LK); links.push([it.row+1,0,0]); });
   const cell=(ri,ci,o)=>{ const ref=colL(ci)+(ri+1); return o.n?`<c r="${ref}" s="${o.s}"><v>${o.v}</v></c>`:(o.v===''?`<c r="${ref}" s="${o.s}"/>`:`<c r="${ref}" s="${o.s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(o.v)}</t></is></c>`); };
@@ -1108,6 +1351,7 @@ async function buildImagesSheet(ST){
 }
 function periodFileLabel(){
   const sc=scope();
+  if(ANN) return S.period==='month' ? MFULL[sc[0]] : YEARS[0]+'-'+YEARS[YEARS.length-1];
   if(S.period==='year') return String(S.year);
   if(S.period==='quarter') return 'Q'+(S.q+1)+'_'+MFULL[sc[0]].slice(0,3)+'-'+MFULL[sc[2]].slice(0,3)+'_'+S.year;
   return MFULL[S.m]+'_'+S.year;
@@ -1131,6 +1375,7 @@ async function exportReport(){
   if(ok){
     add('Dashboard',[{title:'Capacity dashboard',note:`Filters: ${D.kind==='lab'?'Labor':'Machine'} | work center ${D.wc} | model ${D.model==='*'?'All models':D.model} | month ${MFULL[D.month]}. The charts are on the web page; this sheet holds the numbers behind them.`},
       {title:'Key figures',grid:kpis('#dKpis')},{title:$('dT1').textContent,chart:0,gap:27,grid:tbl('dTab1')},{title:$('dT2').textContent,chart:1,gap:38,grid:tbl('dTab2')},{title:$('dT3').textContent,grid:topGrid()}]);
+    add('Pending',[{title:'Pending: plan models with no BOM',note:'Models of the plan that have no BOM. The equivalent model column is the model used for them in this report.'},{title:'Key figures',grid:kpis('#pendK')},{grid:tbl('pendTable')},{title:'Routing checks',grid:kpis('#pendRtK')},{title:'Plan models with no routing',grid:tbl('pendNR')},{title:'Duplicate routing (same part, same work center)',grid:tbl('pendDup')},{title:'Semi-finished parts with demand but no routing',note:$('pendPartN').textContent,grid:tbl('pendParts')}]);
     add('Machine capacity',[{title:'Machine capacity (hours)',note:head},{grid:tbl('mcTable')}]);
     add('Labor capacity',[{title:'Labor capacity (hours)',note:head},{grid:tbl('labTable')}]);
     add('Availability',[{title:'Availability',note:head},{title:'Key figures',grid:kpis('#kpis')},{title:'Machines (hours)',grid:tbl('avMc')},{title:'Labor (people)',grid:tbl('avLab')},{title:'Labor by work center (people)',grid:tbl('avLabWc')}]);
@@ -1160,7 +1405,7 @@ async function exportReport(){
           extra.push({r:hdr+1+k,c:CC,cell:{v:c,t:'s',s:tx}},{r:hdr+1+k,c:CC+1,cell:{v:Math.min(r,a),t:'n',s:nm}},{r:hdr+1+k,c:CC+2,cell:{v:Math.max(r-a,0),t:'n',s:nm}},{r:hdr+1+k,c:CC+3,cell:{v:a,t:'n',s:nm}}); });
         const o={hdr,n:cd.cats.length}; hdr+=cd.cats.length+4; return o;
       };
-      const b1=block('Chart data: by month','Month',D.ch.c1), b2=block('Chart data: by work center','Work center',D.ch.c2);
+      const b1=block('Chart data: by '+UW(),ANN?'Year':'Month',D.ch.c1), b2=block('Chart data: by work center','Work center',D.ch.c2);
       const r=sheetXml(sh.blocks,ST,extra,true); dashRes=r;
       charts.push(chartXml(D.ch.t1,D.ch.u,'Dashboard',b1.hdr,b1.n,CC,D.ch.c1));
       charts.push(chartXml($('dT2').textContent,D.ch.u,'Dashboard',b2.hdr,b2.n,CC,D.ch.c2));
@@ -1225,7 +1470,7 @@ function catMachineHours(){
       memo[x]=tot; return tot;
     };
     const wc={};
-    DATA.routing.ops.forEach(o=>{
+    ROPS.forEach(o=>{
       const d=dem(o.comp,new Set());
       const f=o.mt/60/oeeW(o.wc);
       wc[o.wc]=(wc[o.wc]||zeros()).map((v,i)=>v+d[i]*f);
@@ -1269,7 +1514,7 @@ function computeModelHours(){
     }
   }
   const byComp={};
-  DATA.routing.ops.forEach(o=>{ (byComp[o.comp]=byComp[o.comp]||[]).push(o); });
+  ROPS.forEach(o=>{ (byComp[o.comp]=byComp[o.comp]||[]).push(o); });
   Object.keys(DATA.plan.plan).forEach(m=>{
     const memo={};
     const unit=(x,stack)=>{
@@ -1343,6 +1588,7 @@ function renderDash(){
   if(D.model!=='*' && !models.includes(D.model)) D.model='*';
   $('dWc').innerHTML=WL.map(c=>`<option value="${esc(c)}" ${c===D.wc?'selected':''}>${esc(disp(c))}${WCNAME[c]?' - '+esc(WCNAME[c]):''}</option>`).join('');
   $('dModel').innerHTML='<option value="*">All models</option>'+models.map(m=>`<option value="${esc(m)}" ${m===D.model?'selected':''}>${esc(m)}</option>`).join('');
+  $('dMonthLbl').textContent=ANN?'Year':'Month';
   $('dMonth').innerHTML=MFULL.map((m,i)=>`<option value="${i}" ${i===D.month?'selected':''}>${m}</option>`).join('');
   if(!hasData){
     $('dKpis').innerHTML='<div class="empty" style="grid-column:1/-1">Upload the production plan, BOM and routing in the Inputs tab to see the dashboard.</div>';
@@ -1357,10 +1603,10 @@ function renderDash(){
     ['Months over capacity',nOver+' of 12'],['Excess over available',n0(exc)+' h']
   ].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
   // 1) selected work center by month
-  $('dT1').textContent=disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | '+(isLab()?'Labor':'Machine')+' | '+mlabel+' | by month';
+  $('dT1').textContent=disp(c)+(WCNAME[c]?' - '+WCNAME[c]:'')+' | '+(isLab()?'Labor':'Machine')+' | '+mlabel+' | by '+UW();
   D.ch={t1:$('dT1').textContent,u:UNIT};
   D.ch.c1={cats:MAR.slice(),req:req.slice(),av:av.slice()};
-  $('dC1').innerHTML=comboSvg(MAR,req,av,{sel:mi,click:true,line:true,slot:56,h:290,unit:UNIT,label:'Required vs available by month'});
+  $('dC1').innerHTML=comboSvg(MAR,req,av,{sel:mi,click:true,line:true,slot:56,h:290,unit:UNIT,label:'Required vs available by '+UW()});
   const row1=(lbl,fn,tot,cl)=>`<tr><td class="txt">${lbl}</td>${MAR.map((m,i)=>`<td class="${cl?cl(i):''}">${fn(i)}</td>`).join('')}<td class="c ${cl?cl(-1):''}"><b>${tot}</b></td></tr>`;
   $('dTab1').innerHTML=`<thead><tr><th class="txt">Item</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>`+
     row1('Required (h)',i=>n0(req[i]),n0(yr))+
@@ -1450,7 +1696,7 @@ $('lcMap').addEventListener('change',e=>{ const p=e.target.dataset.p; if(p){ S.p
 $('catList').addEventListener('change',()=>{ S.cats=[...document.querySelectorAll('#catList input')].filter(i=>i.checked).map(i=>i.value); recompute(); });
 
 // ---------- EU / TEEP ----------
-const calDays=m=>new Date(S.year,m+1,0).getDate();
+const calDays=m=>ANN?Math.round((new Date(YEARS[m]+1,0,1)-new Date(YEARS[m],0,1))/864e5):new Date(S.year,m+1,0).getDate();
 function renderUtil(kind){
   const isEU=kind==='eu', tb=$(isEU?'euTable':'teepTable'), kp=$(isEU?'euK':'teepK');
   if(!tb) return;
