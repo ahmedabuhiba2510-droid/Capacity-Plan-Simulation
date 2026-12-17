@@ -137,6 +137,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <h2>Work centers</h2>
     <div class="toolbar">
       <label>Shift hours <input type="number" class="in" id="shiftH" value="8.4" step="0.1" min="0"></label>
+      <label title="Planned maintenance and repair time as % of the planned loading hours. One value for all machines. It is used for TEEP only.">Maintenance % (all machines) <input type="number" class="in" id="mntAll" value="3" step="0.5" min="0" max="90" style="width:80px"></label>
       <input type="search" id="inQ" placeholder="Search by code">
       <label><input type="checkbox" id="inEmpty" checked> Show centers with no demand</label>
     </div>
@@ -305,7 +306,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>TEEP (Total Effective Equipment Performance)</b> = (planned loading hours − maintenance hours) ÷ calendar hours = EU × (1 − Maintenance %).</li>
-      <li><b>Maintenance hours</b> = Maintenance % × planned loading hours of the work center. The Maintenance % is entered per work center in Inputs (starting value 3%); use the share of planned time your plant really spends on planned maintenance and repair.</li>
+      <li><b>Maintenance hours</b> = Maintenance % × planned loading hours of the work center. The Maintenance % is entered once for all machines at the top of the Inputs tab (starting value 3%); use the share of planned time your plant really spends on planned maintenance and repair.</li>
       <li><b>Calendar hours</b> = machines × 24 × calendar days of the month, as in the EU tab.</li>
       <li>Colours and totals work as in the EU tab.</li>
     </ul>
@@ -395,7 +396,7 @@ const n1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('en-US',{maximumFractio
 const $=id=>document.getElementById(id);
 
 // ---------- state ----------
-const S={year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null), eq:{}, eqR:{}, dupSel:{}, extGrp:{}, extPart:{}, showExt:false};
+const S={mntAll:0.03, year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null), eq:{}, eqR:{}, dupSel:{}, extGrp:{}, extPart:{}, showExt:false};
 const DATA={plan:null, bom:null, routing:null, hr:null};
 let PEND=[], PEND_NR=[], PEND_DUP=[], ROPS=[];
 let POOL={}, LWCS=[], HRLINK=false;
@@ -421,7 +422,7 @@ const sumS=arr=>scope().reduce((s,i)=>s+(arr[i]||0),0);
 const STORE_KEY='capacity_plan_sim_v3';
 function saveState(){
   try{
-    localStorage.setItem(STORE_KEY, JSON.stringify({year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart,DATA}));
+    localStorage.setItem(STORE_KEY, JSON.stringify({mntAll:S.mntAll,year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart,DATA}));
   }catch(e){ /* storage full or unavailable: keep working in memory */ }
 }
 function loadState(){
@@ -959,7 +960,7 @@ function workDays(){
   WDCAL=cal;
   return cal.map((v,m)=>S.wdOv[m]!=null ? S.wdOv[m] : v);
 }
-function mntOf(c){ const m=S.wc[c]&&S.wc[c].mnt; return (m>=0&&m<1)?m:(m==null?0.03:0); }
+function mntOf(c){ return S.mntAll; }   // one maintenance % for all machines
 function oeeOf(c){ const o=S.wc[c].oee; return o>0?o:1; }
 // Required hours are divided by OEE (Excel style: availability stays at 100%, the requirement carries the OEE factor).
 function RM(c){ const f=oeeOf(c); return REQM[c].map(v=>v/f); }
@@ -1049,11 +1050,11 @@ function renderInputs(){
     <td>${tech}</td>
     <td><select class="in" data-k="sh" data-c="${esc(c)}">${opt(s.sh)}</select></td>
     <td><input class="in" type="number" min="0" max="200" step="1" value="${Math.round(s.oee*100)}" data-k="oee" data-c="${esc(c)}"></td>
-    <td><input class="in" type="number" min="0" max="90" step="1" value="${Math.round(mntOf(c)*100)}" data-k="mnt" data-c="${esc(c)}" title="Planned maintenance and repair time, as % of the planned loading hours"></td>
+    <td>${(S.mntAll*100).toLocaleString('en-US',{maximumFractionDigits:1})}%</td>
     <td class="rm">${n0(sumS(RM(c)))}</td><td class="rl">${n0(sumS(RL(c)))}</td></tr>`; }).join('');
   }).join('');
   const empty = !rows.length? '<tr><td colspan="11" class="empty">'+(WCS.length?'No results':'No work centers yet. Upload the routing file and they are read from it.')+'</td></tr>':'';
-  $('inTable').innerHTML=`<thead><tr><th class="txt">Cost center</th><th>Direct labor (cost center)</th><th class="txt">Work center</th><th class="txt">Name</th><th>Machines</th><th>Technicians on this work center</th><th>Shifts</th><th>OEE %</th><th>Maintenance %</th><th>Required machine hrs</th><th>Required labor hrs</th></tr></thead>
+  $('inTable').innerHTML=`<thead><tr><th class="txt">Cost center</th><th>Direct labor (cost center)</th><th class="txt">Work center</th><th class="txt">Name</th><th>Machines</th><th>Technicians on this work center</th><th>Shifts</th><th>OEE %</th><th>Maintenance % (all machines)</th><th>Required machine hrs</th><th>Required labor hrs</th></tr></thead>
   <tbody>${body}${empty}
   <tr class="total"><td class="txt" id="tCount">Total</td><td></td><td></td><td></td><td id="tMc"></td><td id="tLb"></td><td></td><td></td><td></td><td id="tRm"></td><td id="tRl"></td></tr></tbody>`;
   updateInputsView();
@@ -1841,6 +1842,7 @@ $('labView').addEventListener('click',e=>{ const b=e.target.closest('button'); i
 ['labQ','labOver'].forEach(id=>$(id).addEventListener('input',()=>capTable('lab')));
 $('inQ').addEventListener('input',renderInputs);
 $('inEmpty').addEventListener('change',renderInputs);
+$('mntAll').addEventListener('input',e=>{ let v=parseFloat(e.target.value); if(!isFinite(v)||v<0) v=0; S.mntAll=Math.min(v,90)/100; renderInputs(); refreshCalc(); saveState(); });
 $('shiftH').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v>0){ S.shiftH=v; refreshCalc(); updateInputsView(); saveState(); } });
 $('acsDiv').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v>0){ S.acsDiv=v; recompute(); } });
 $('year').addEventListener('input',e=>{ const v=parseInt(e.target.value,10); if(isFinite(v)&&v>1900){ S.year=v; renderStats(); renderAll(false); saveState(); } });
@@ -1852,6 +1854,8 @@ function loadInputs(){
   try{
     const st=JSON.parse(localStorage.getItem(STORE_KEY)||'null'); if(!st) return;
     ['shiftH','ccOv','techOv','ccN','wcNm'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
+    if(typeof st.mntAll==='number'&&st.mntAll>=0&&st.mntAll<1) S.mntAll=st.mntAll;
+    $('mntAll').value=+(S.mntAll*100).toFixed(2);
     if(Array.isArray(st.holOn) && st.holOn.length===HOLIDAYS.length) S.holOn=st.holOn;
     if(Array.isArray(st.wdOv)&&st.wdOv.length===12) S.wdOv=st.wdOv;
     if(st.wc) Object.keys(st.wc).forEach(c=>{ const o=st.wc[c]; if(!o) return; const n={mc:o.mc,lb:o.lb||0,sh:o.sh,oee:o.oee}; if(o.mntSet){ n.mnt=o.mnt; n.mntSet=true; } S.wc[c]=n; });
