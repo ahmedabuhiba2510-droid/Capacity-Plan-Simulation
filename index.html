@@ -85,6 +85,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="inputs">Inputs</button>
   <button role="tab" aria-selected="false" data-tab="pend" id="pendTab">Pending</button>
+  <button role="tab" aria-selected="false" data-tab="hist">History</button>
   <button role="tab" aria-selected="false" data-tab="dash">Dashboard</button>
   <button role="tab" aria-selected="false" data-tab="mc">Machine capacity</button>
   <button role="tab" aria-selected="false" data-tab="lab">Labor capacity</button>
@@ -309,6 +310,15 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <li>Colours and totals work as in the EU tab.</li>
     </ul>
   </details>
+</section>
+<section class="panel" id="p-hist">
+  <div class="card"><h2>History</h2>
+    <div class="note">Every file loaded into the simulation and every report exported is logged here with the date, time and device. The log is kept in this browser on this computer (it is not shared with other people or other computers). Use "Download history" to keep a copy.</div>
+    <div class="toolbar" style="margin:8px 0"><label>This device is called <input type="text" class="in" id="devLabel" placeholder="e.g. Ahmed - office PC" style="min-width:220px"></label>
+      <button class="btn" id="histCsv">Download history</button><button class="btn" id="histClear">Clear history</button></div>
+    <div class="kpis" id="histK" style="margin:8px 0"></div>
+    <div class="tablewrap"><table id="histTable"></table></div>
+  </div>
 </section>
 <section class="panel" id="p-pend">
   <div class="card"><h2>Pending: plan models with no BOM</h2>
@@ -672,6 +682,10 @@ function renderPend(){
 ['pendNR','pendParts'].forEach(id=>$(id).addEventListener('change',e=>{ const x=e.target.dataset&&e.target.dataset.eqr; if(!x) return; const v=e.target.value.trim().toUpperCase(); if(v) S.eqR[x]=v; else delete S.eqR[x]; recompute(); }));
 $('pendDup').addEventListener('change',e=>{ const k=e.target.dataset&&e.target.dataset.dup; if(!k) return; if(e.target.value==='') delete S.dupSel[k]; else S.dupSel[k]=+e.target.value; recompute(); });
 $('pendPartQ').addEventListener('input',()=>renderPend2());
+$('devLabel').addEventListener('change',e=>{ const d=JSON.parse(localStorage.getItem(DEV_KEY)||'{}'); d.label=e.target.value.trim(); localStorage.setItem(DEV_KEY,JSON.stringify(d)); renderHist(); });
+$('histClear').addEventListener('click',e=>{ const b=e.target; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Click again to clear'; setTimeout(()=>{ b.dataset.arm=''; b.textContent='Clear history'; },4000); return; } localStorage.removeItem(HIST_KEY); b.dataset.arm=''; b.textContent='Clear history'; renderHist(); });
+$('histCsv').addEventListener('click',()=>{ const q=v=>'"'+String(v).replace(/"/g,'""')+'"'; const rows=[['When','Device','Action','File / item','Details'],...histGet().map(x=>[x.t,x.dev,x.action,x.item,x.detail])]; const blob=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='Capacity_Plan_Simulation_history.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); });
+renderHist();
 $('pendShowExt').addEventListener('change',e=>{ S.showExt=e.target.checked; renderPend2(); });
 $('pendGroups').addEventListener('change',e=>{ const g=e.target.dataset&&e.target.dataset.grp; if(g==null) return; S.extGrp[g==='(none)'?'':g]=e.target.checked; Object.keys(S.extPart).forEach(k=>delete S.extPart[k]); recompute(); });
 $('pendParts').addEventListener('change',e=>{ const c=e.target.dataset&&e.target.dataset.ext; if(!c) return; S.extPart[c]=e.target.checked; recompute(); });
@@ -752,6 +766,29 @@ function parseRouting(wb){
 }
 
 // ---------- uploads ----------
+// ---------- history (kept in this browser) ----------
+const HIST_KEY='capacity_plan_sim_history_v1', DEV_KEY='capacity_plan_sim_device_v1';
+function devInfo(){
+  let d=null; try{ d=JSON.parse(localStorage.getItem(DEV_KEY)||'null'); }catch(e){}
+  if(!d||!d.id){ d={id:Math.random().toString(36).slice(2,8).toUpperCase(),label:''}; try{ localStorage.setItem(DEV_KEY,JSON.stringify(d)); }catch(e){} }
+  const ua=navigator.userAgent||''; const br=/Edg\//.test(ua)?'Edge':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Browser';
+  const os=/Windows/.test(ua)?'Windows':/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Mac OS/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'';
+  return {id:d.id,label:d.label||'',text:(d.label?d.label+' | ':'')+br+(os?' on '+os:'')+' | ID '+d.id};
+}
+function histGet(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY)||'[]'); }catch(e){ return []; } }
+function histLog(action,item,detail){
+  const h=histGet(); h.push({t:new Date().toISOString(),dev:devInfo().text,action,item:item||'',detail:detail||''});
+  try{ localStorage.setItem(HIST_KEY,JSON.stringify(h.slice(-2000))); }catch(e){}
+  if(typeof renderHist==='function') renderHist();
+}
+function renderHist(){
+  const tb=$('histTable'); if(!tb) return;
+  const h=histGet().slice().reverse();
+  const fmt=t=>{ const d=new Date(t); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); };
+  $('histK').innerHTML=[['Entries',n0(h.length)],['Uploads',n0(h.filter(x=>x.action==='Upload').length)],['Exports',n0(h.filter(x=>x.action==='Export').length)]].map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  tb.innerHTML=h.length?'<thead><tr><th class="txt">When</th><th class="txt">Device</th><th class="txt">Action</th><th class="txt">File / item</th><th class="txt">Details</th></tr></thead><tbody>'+h.map(x=>`<tr><td class="txt">${esc(fmt(x.t))}</td><td class="txt">${esc(x.dev)}</td><td class="txt">${esc(x.action)}</td><td class="txt">${esc(x.item)}</td><td class="txt">${esc(x.detail)}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="empty">Nothing logged yet. Uploads and exports will appear here.</td></tr></tbody>';
+  const dl=$('devLabel'); if(dl && document.activeElement!==dl) dl.value=devInfo().label;
+}
 function setStatus(id,msg,cls){ const el=$(id); el.textContent=msg; el.className='st'+(cls?' '+cls:''); }
 async function handleUpload(kind,file){
   const id='st-'+kind;
@@ -765,7 +802,7 @@ async function handleUpload(kind,file){
     if(kind==='routing') res=parseRouting(wb);
     if(kind==='hr') res=parseHR(wb);
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
-    DATA[kind]=res;
+    DATA[kind]=res; res.fileName=file.name; res.fileSize=file.size;
     if(kind==='plan') S.cats=null;   // a new plan: start again from the default categories (so new tabs are always included)
     if(kind==='bom'){ S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
     if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+(res.annual?' (annual plan '+res.years[0]+'–'+res.years[res.years.length-1]+')':' (year '+res.year+')'),'ok');
@@ -776,6 +813,7 @@ async function handleUpload(kind,file){
   recompute();
 
   if(kind==='plan' && DATA.plan) setStatus(id,DATA.plan.models+' models from '+(Array.isArray(S.cats)?S.cats:DATA.plan.sheets).join(', ')+(DATA.plan.annual?' (annual plan '+DATA.plan.years[0]+'–'+DATA.plan.years[DATA.plan.years.length-1]+')':' (year '+DATA.plan.year+')'),'ok');
+  { const L={plan:'Production plan',bom:'BOM',routing:'Routing',hr:'HR file'}[kind]; histLog('Upload',file.name,L+' ('+Math.round(file.size/1024).toLocaleString('en-US')+' KB): '+(($(id)&&$(id).textContent)||'')); }
 }
 document.querySelectorAll('input[data-up]').forEach(inp=>inp.addEventListener('change',e=>{
   const f=e.target.files[0]; if(f) handleUpload(e.target.dataset.up,f);
@@ -1384,6 +1422,34 @@ function periodFileLabel(){
   if(S.period==='quarter') return 'Q'+(S.q+1)+'_'+MFULL[sc[0]].slice(0,3)+'-'+MFULL[sc[2]].slice(0,3)+'_'+S.year;
   return MFULL[S.m]+'_'+S.year;
 }
+function inputsUsed(ST,head){
+  const H=ST.get({bd:1,f:'1F3A5F',c:'FFFFFF',b:1,a:'center'}), L=ST.get({bd:1,b:1,f:'E2EBF4'}), T=ST.get({bd:1}), I=ST.get({bd:1,n:'i',a:'right'}), P=ST.get({bd:1,n:'p',a:'right'}), D1=ST.get({bd:1,n:'d',a:'right'});
+  const kv=(rows)=>rows.map(([k,v])=>[{v:k,t:'s',s:L},{v:String(v),t:'s',s:T}]);
+  const fl=k=>DATA[k]?(DATA[k].fileName||'(restored from this browser)')+(DATA[k].fileSize?' ('+Math.round(DATA[k].fileSize/1024).toLocaleString('en-US')+' KB)':''):'not loaded';
+  const run=kv([['Report created',new Date().toLocaleString('en-GB')],['Device',devInfo().text],['Period in this report',scopeLabel()],
+    ['Plan type',DATA.plan?(DATA.plan.annual?'Annual plan '+DATA.plan.years[0]+' - '+DATA.plan.years[DATA.plan.years.length-1]:'Monthly plan, year '+S.year):'-'],
+    ['Plan categories used',DATA.plan?((Array.isArray(S.cats)?S.cats:Object.keys(DATA.plan.byCat)).join(', ')):'-'],
+    ['Production plan file',fl('plan')],['BOM file',fl('bom')],['Routing file',fl('routing')],['HR file',fl('hr')],
+    ['Shift length (hours)',S.shiftH],['ACS components: BOM quantity divided by',S.acsDiv],
+    ['Maintenance %','Used for TEEP only (TEEP = EU x (1 - Maintenance %)); it does not change EU or any capacity figure']]);
+  // work centers
+  const hd=['Work center','Name','Cost center','Machines','Technicians (direct labor)','Shifts','OEE %','Maintenance %','Required machine hours','Required labor hours'].map(h=>({v:h,t:'s',s:H}));
+  const wcg=[hd];
+  WCS.slice().sort().forEach(c=>{ const s=S.wc[c];
+    wcg.push([{v:c,t:'s',s:T},{v:WCNAME[c]||'',t:'s',s:T},{v:(s.ccName?s.ccName+' ':'')+(s.cc||''),t:'s',s:T},{v:s.mc,t:'n',s:I},{v:s.pool?0:(s.lb||0),t:'n',s:I},{v:s.sh,t:'n',s:I},{v:s.oee,t:'n',s:P},{v:mntOf(c),t:'n',s:P},{v:sumS(RM(c)),t:'n',s:I},{v:sumS(RL(c)),t:'n',s:I}]); });
+  wcg.push([{v:'Total',t:'s',s:L},{v:'',t:'s',s:L},{v:'',t:'s',s:L},{v:WCS.reduce((t,c)=>t+S.wc[c].mc,0),t:'n',s:ST.get({bd:1,b:1,f:'E2EBF4',n:'i',a:'right'})},{v:WCS.reduce((t,c)=>t+(S.wc[c].pool?0:(S.wc[c].lb||0)),0),t:'n',s:ST.get({bd:1,b:1,f:'E2EBF4',n:'i',a:'right'})},{v:'',t:'s',s:L},{v:'',t:'s',s:L},{v:'',t:'s',s:L},{v:WCS.reduce((t,c)=>t+sumS(RM(c)),0),t:'n',s:ST.get({bd:1,b:1,f:'E2EBF4',n:'i',a:'right'})},{v:WCS.reduce((t,c)=>t+sumS(RL(c)),0),t:'n',s:ST.get({bd:1,b:1,f:'E2EBF4',n:'i',a:'right'})}]);
+  // decisions
+  const dec=[['Type','Item','Decision'].map(h=>({v:h,t:'s',s:H}))];
+  const addD=(t,i,d)=>dec.push([{v:t,t:'s',s:T},{v:i,t:'s',s:T},{v:d,t:'s',s:T}]);
+  Object.entries(S.eq||{}).forEach(([m,e])=>addD('Model with no BOM',m,'calculated with the BOM of '+e));
+  Object.entries(S.eqR||{}).forEach(([m,e])=>addD('Item with no routing',m,'calculated with the routing of '+e));
+  Object.entries(S.dupSel||{}).forEach(([k,v])=>addD('Duplicate routing',k.replace('|',' on work center '),'line #'+(+v+1)+' used'));
+  Object.entries(S.extGrp||{}).forEach(([g,v])=>addD('Material group',g||'(none)',v?'made in a sister plant / supplied (not pending)':'routed in this plant'));
+  Object.entries(S.extPart||{}).forEach(([c,v])=>addD('Part',c,v?'made in a sister plant / supplied (not pending)':'routed in this plant'));
+  const out=[{title:'Inputs used in this report',note:head},{title:'Run',grid:run},{title:'Work centers: the values this report was calculated with',grid:wcg},{title:'Working days used',grid:(()=>{ const el=$('wdTable'); return el&&el.rows&&el.rows.length?gridOf(el,ST):null; })()}];
+  if(dec.length>1) out.push({title:'Decisions (equivalents and exclusions)',grid:dec});
+  return out;
+}
 async function exportReport(){
   const ST=mkStyles();
   const tbl=id=>{ const el=$(id); return el&&el.rows&&el.rows.length ? gridOf(el,ST) : null; };
@@ -1415,9 +1481,10 @@ async function exportReport(){
     add('EU',[{title:'EU: Equipment Utilization',note:head+' | EU = running hours / calendar hours (machines x 24 x calendar days)'},{title:'Key figures',grid:kpis('#euK')},{grid:tbl('euTable')}]);
     add('TEEP',[{title:'TEEP: Total Effective Equipment Performance',note:head+' | TEEP = (planned loading hours - maintenance hours) / calendar hours = EU x (1 - Maintenance %)'},{title:'Key figures',grid:kpis('#teepK')},{grid:tbl('teepTable')}]);
     { const ib=[{title:'How these numbers are calculated',note:head}]; [['dash','Dashboard'],['mc','Machine capacity'],['lab','Labor capacity'],['labcat','Labor category'],['avail','Availability'],['mdays','Man-days'],['bycat','Machine hrs by category'],['eu','EU'],['teep','TEEP']].forEach(([id,nm])=>{ ib.push({title:nm}); document.querySelectorAll('#p-'+id+' .infol li').forEach(li=>ib.push({note:li.textContent.replace(/\s+/g,' ').trim()})); }); add('How it is calculated',ib); }
-    add('Inputs',[{title:'Work centers (inputs)',note:head},{grid:tbl('inTable')},{title:'Working days',grid:tbl('wdTable')}]);
+    add('Inputs used',inputsUsed(ST,head));
   }
   let IMG=null; if(ok){ try{ IMG=await buildImagesSheet(ST); }catch(e){ console.error(e); IMG=null; } if(IMG) sheets.splice(1,0,{name:'Dashboard images',blocks:[],img:true}); }
+  { const k=sheets.findIndex(x=>x.name==='Inputs used'); if(k>-1){ const [x]=sheets.splice(k,1); sheets.splice(IMG?2:1,0,x); } }
   if(!sheets.length) sheets.push({name:'Info',blocks:[{title:'Nothing to export yet',note:'Upload the production plan, BOM and routing in the Inputs tab first.',grid:[[{v:'',t:'s',s:ST.get({})}]]}]});
   // native Excel charts on the Dashboard sheet (data for them sits in columns R:U)
   const charts=[]; let drawingXml='', dashRes=null;
@@ -1470,6 +1537,7 @@ async function exportReport(){
   a.href=URL.createObjectURL(blob); a.download=`Capacity_Plan_Simulation_${periodFileLabel()}.xlsx`;
   document.body.appendChild(a); a.click();
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+  histLog('Export',a.download,'Scope: '+scopeLabel()+' | '+WCS.length+' work centers | machines '+n0(WCS.reduce((t,c)=>t+S.wc[c].mc,0))+' | technicians '+n0(WCS.reduce((t,c)=>t+(S.wc[c].pool?0:(S.wc[c].lb||0)),0)));
 }
 
 // ---------- machine hours by category (plan of each category only) ----------
