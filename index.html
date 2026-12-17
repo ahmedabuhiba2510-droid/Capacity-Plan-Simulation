@@ -137,7 +137,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <h2>Work centers</h2>
     <div class="toolbar">
       <label>Shift hours <input type="number" class="in" id="shiftH" value="8.4" step="0.1" min="0"></label>
-      <label title="Planned maintenance and repair time as % of the planned loading hours. One value for all machines. It is used for TEEP only.">Maintenance % (all machines) <input type="number" class="in" id="mntAll" value="5" step="0.5" min="0" max="90" style="width:80px"></label>
+      <label title="Planned maintenance and repair time as % of the planned loading hours. One value for all machines. It is used for TEEP only.">Maintenance % (all machines) <input type="number" class="in" id="mntAll" value="0.5" step="0.1" min="0" max="90" style="width:80px"></label>
       <input type="search" id="inQ" placeholder="Search by code">
       <label><input type="checkbox" id="inEmpty" checked> Show centers with no demand</label>
     </div>
@@ -306,7 +306,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>TEEP (Total Effective Equipment Performance)</b> = (planned loading hours − maintenance hours) ÷ calendar hours = EU × (1 − Maintenance %).</li>
-      <li><b>Maintenance hours</b> = Maintenance % × planned loading hours of the work center. The Maintenance % is entered once for all machines at the top of the Inputs tab (starting value 5%); use the share of planned time your plant really spends on planned maintenance and repair.</li>
+      <li><b>Maintenance hours</b> = Maintenance % × planned loading hours of the work center. The Maintenance % is entered once for all machines at the top of the Inputs tab (starting value 0.5%); use the share of planned time your plant really spends on planned maintenance and repair.</li>
       <li><b>Calendar hours</b> = machines × 24 × calendar days of the month, as in the EU tab.</li>
       <li>Colours and totals work as in the EU tab.</li>
     </ul>
@@ -400,7 +400,7 @@ const n1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('en-US',{maximumFractio
 const $=id=>document.getElementById(id);
 
 // ---------- state ----------
-const S={mntAll:0.05, year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null), eq:{}, eqR:{}, dupSel:{}, extGrp:{}, extPart:{}, showExt:false};
+const S={mntAll:0.005, year:2027, period:'year', q:0, m:0, shiftH:8.4, holOn:HOLIDAYS.map(h=>h.on), wc:{}, mcView:'load', labView:'load', acsDiv:1, ccOv:{}, techOv:{}, ccN:{}, wcNm:{}, wdOv:Array(12).fill(null), eq:{}, eqR:{}, dupSel:{}, extGrp:{}, extPart:{}, showExt:false};
 const DATA={plan:null, bom:null, routing:null, hr:null};
 let PEND=[], PEND_NR=[], PEND_DUP=[], ROPS=[];
 let POOL={}, LWCS=[], HRLINK=false;
@@ -427,7 +427,7 @@ const STORE_KEY='capacity_plan_sim_v3';
 function saveState(){
   if(typeof schedSnap==='function'&&DATA.plan&&DATA.bom&&DATA.routing) schedSnap();
   try{
-    localStorage.setItem(STORE_KEY, JSON.stringify({mntAll:S.mntAll,mntSet:!!S.mntSet,year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart,DATA}));
+    localStorage.setItem(STORE_KEY, JSON.stringify({mntAll:S.mntAll,mntSet:!!S.mntSet,mntVer:2,year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart,DATA}));
   }catch(e){ /* storage full or unavailable: keep working in memory */ }
 }
 function loadState(){
@@ -801,7 +801,7 @@ const idb=()=>new Promise((res,rej)=>{ if(idb.db) return res(idb.db); let r; try
   r.onupgradeneeded=()=>{ r.result.createObjectStore('runs',{keyPath:'id'}); r.result.createObjectStore('files',{keyPath:'key'}); };
   r.onsuccess=()=>{ idb.db=r.result; res(r.result); }; r.onerror=()=>rej(r.error); });
 const idbDo=(store,mode,fn)=>idb().then(db=>new Promise((res,rej)=>{ const tx=db.transaction(store,mode), st=tx.objectStore(store); const rq=fn(st); tx.oncomplete=()=>res(rq&&rq.result); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); }));
-const inputSnap=()=>JSON.parse(JSON.stringify({mntAll:S.mntAll,mntSet:!!S.mntSet,year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart}));
+const inputSnap=()=>JSON.parse(JSON.stringify({mntAll:S.mntAll,mntSet:!!S.mntSet,mntVer:2,year:S.year,period:S.period,q:S.q,m:S.m,shiftH:S.shiftH,holOn:S.holOn,wc:S.wc,acsDiv:S.acsDiv,ccOv:S.ccOv,techOv:S.techOv,ccN:S.ccN,wcNm:S.wcNm,cats:S.cats,wdOv:S.wdOv,eq:S.eq,eqR:S.eqR,dupSel:S.dupSel,extGrp:S.extGrp,extPart:S.extPart}));
 function schedSnap(){ if(typeof CURRENT_RUN==='string'&&CURRENT_RUN.startsWith('frozen')) return; clearTimeout(SNAP_T); SNAP_T=setTimeout(snapshotRun,4000); }
 async function snapshotRun(){
   if(SNAP_BUSY){ schedSnap(); return; }
@@ -1121,7 +1121,7 @@ function renderInputs(){
     <td>${tech}</td>
     <td><select class="in" data-k="sh" data-c="${esc(c)}">${opt(s.sh)}</select></td>
     <td><input class="in" type="number" min="0" max="200" step="1" value="${Math.round(s.oee*100)}" data-k="oee" data-c="${esc(c)}"></td>
-    <td>${(S.mntAll*100).toLocaleString('en-US',{maximumFractionDigits:1})}%</td>
+    <td>${(S.mntAll*100).toLocaleString('en-US',{maximumFractionDigits:2})}%</td>
     <td class="rm">${n0(sumS(RM(c)))}</td><td class="rl">${n0(sumS(RL(c)))}</td></tr>`; }).join('');
   }).join('');
   const empty = !rows.length? '<tr><td colspan="11" class="empty">'+(WCS.length?'No results':'No work centers yet. Upload the routing file and they are read from it.')+'</td></tr>':'';
@@ -1931,7 +1931,7 @@ function loadInputs(){
   try{
     const st=JSON.parse(localStorage.getItem(STORE_KEY)||'null'); if(!st) return;
     ['shiftH','ccOv','techOv','ccN','wcNm'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
-    if(st.mntSet&&typeof st.mntAll==='number'&&st.mntAll>=0&&st.mntAll<1){ S.mntAll=st.mntAll; S.mntSet=true; }
+    if(st.mntVer===2&&st.mntSet&&typeof st.mntAll==='number'&&st.mntAll>=0&&st.mntAll<1){ S.mntAll=st.mntAll; S.mntSet=true; }
     $('mntAll').value=+(S.mntAll*100).toFixed(2);
     if(Array.isArray(st.holOn) && st.holOn.length===HOLIDAYS.length) S.holOn=st.holOn;
     if(Array.isArray(st.wdOv)&&st.wdOv.length===12) S.wdOv=st.wdOv;
