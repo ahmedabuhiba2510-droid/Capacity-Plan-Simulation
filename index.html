@@ -912,7 +912,7 @@ async function handleUpload(kind,file,silent){
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
     DATA[kind]=res; res.fileName=file.name; res.fileSize=file.size;
     if(kind==='plan') S.cats=null;   // a new plan: start again from the default categories (so new tabs are always included)
-    if(kind==='bom'){ S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
+    if(kind==='bom'){ S.acsManual=false; S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
     if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+(res.annual?' (annual plan '+res.years[0]+'–'+res.years[res.years.length-1]+')':' (year '+res.year+')'),'ok');
     if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')'+(res.acsDiv>1?'. ACS quantities look like per '+res.acsDiv+' pieces, so they are divided by '+res.acsDiv+' (see the setting below).':''),'ok');
     if(kind==='routing') setStatus(id,res.ops.length+' routing lines ('+res.sheet+')','ok');
@@ -959,6 +959,7 @@ function explode(){
   return comp;
 }
 function recompute(){
+  if(DATA.bom&&!S.acsManual&&(DATA.bom.acsDiv||1)!==S.acsDiv){ S.acsDiv=DATA.bom.acsDiv||1; const e=$('acsDiv'); if(e) e.value=S.acsDiv; }
   setSlots();
   if(DATA.plan && DATA.plan.annual && S.year!==DATA.plan.year){ S.year=DATA.plan.year; $('year').value=S.year; }
   if(DATA.plan && DATA.plan.byCat){
@@ -1267,7 +1268,7 @@ function renderAvail(){
   $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
   const maxPpl=Math.max(100,LWCS.reduce((t,c)=>t+(S.wc[c].lb||0),0));
   const crazy=wr.filter(x=>x.r>maxPpl);
-  $('avWarn').innerHTML=crazy.length?'<b>Check the data:</b> '+crazy.map(x=>esc(x.c)+' needs '+n0(x.r)+' people').join(', ')+'. That is more than the whole plant has. Usual cause: a BOM quantity written per 1000 pieces (see the ACS setting in Inputs), or a wrong routing time.':'';
+  $('avWarn').innerHTML=crazy.length?'<b>Check the data:</b> '+crazy.map(x=>esc(x.c)+' needs '+n0(x.r)+' people').join(', ')+'. That is more than the whole plant has. ACS divisor now = '+S.acsDiv+'. Usual cause: a BOM quantity written per 1000 pieces (see the ACS setting in Inputs), or a wrong routing time.':'';
   $('avWarn').style.display=crazy.length?'block':'none';
   const need=x=>Math.ceil(x.r-0.0001);
   const TR=wr.reduce((t,x)=>t+x.r,0), TA=wr.reduce((t,x)=>t+x.a,0), TN=wr.reduce((t,x)=>t+need(x),0);
@@ -1959,7 +1960,7 @@ $('inQ').addEventListener('input',renderInputs);
 $('inEmpty').addEventListener('change',renderInputs);
 $('mntAll').addEventListener('input',e=>{ let v=parseFloat(e.target.value); if(!isFinite(v)||v<0) v=0; S.mntAll=Math.min(v,90)/100; S.mntSet=true; Object.keys(S.wc).forEach(k=>{ delete S.wc[k].mnt; delete S.wc[k].mntSet; }); renderInputs(); refreshCalc(); saveState(); });
 $('shiftH').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v>0){ S.shiftH=v; refreshCalc(); updateInputsView(); saveState(); } });
-$('acsDiv').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v>0){ S.acsDiv=v; recompute(); } });
+$('acsDiv').addEventListener('input',e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v>0){ S.acsDiv=v; S.acsManual=true; recompute(); } });
 $('year').addEventListener('input',e=>{ const v=parseInt(e.target.value,10); if(isFinite(v)&&v>1900){ S.year=v; renderStats(); renderAll(false); saveState(); } });
 $('periodSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; S.period=b.dataset.p; refreshCalc(); renderInputs(); saveState(); });
 $('periodSel').addEventListener('change',e=>{ if(S.period==='quarter') S.q=+e.target.value; else S.m=+e.target.value; refreshCalc(); renderInputs(); saveState(); });
