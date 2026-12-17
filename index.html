@@ -85,6 +85,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="inputs">Inputs</button>
   <button role="tab" aria-selected="false" data-tab="pend" id="pendTab">Pending</button>
+  <button role="tab" aria-selected="false" data-tab="plan">Plan</button>
   <button role="tab" aria-selected="false" data-tab="hist">History</button>
   <button role="tab" aria-selected="false" data-tab="dash">Dashboard</button>
   <button role="tab" aria-selected="false" data-tab="mc">Machine capacity</button>
@@ -311,6 +312,17 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <li>Colours and totals work as in the EU tab.</li>
     </ul>
   </details>
+</section>
+<section class="panel" id="p-plan">
+  <div class="card"><h2>Plan: the production plan used in the calculations</h2>
+    <div class="note" id="planNote"></div>
+    <div class="tablewrap"><table id="planSum"></table></div>
+  </div>
+  <div class="card"><h2>All models</h2>
+    <div class="note">Every category (sheet) of the plan on one page, with the quantity of each model per period. BOM / Routing show whether the model has one in the files you loaded. Categories that are switched off in Inputs are not included. A model calculated with an equivalent model is shown with the equivalent in the last column.</div>
+    <div class="toolbar" style="margin:6px 0"><input type="search" id="planQ" placeholder="Search by model code"></div>
+    <div class="tablewrap"><table id="planTable"></table></div>
+  </div>
 </section>
 <section class="panel" id="p-hist">
   <div class="card"><h2>History</h2>
@@ -626,6 +638,30 @@ function buildRops(){
     });
   }
 }
+function renderPlan(){
+  const sumEl=$('planSum'), tb=$('planTable'); if(!sumEl||!tb) return;
+  if(!DATA.plan||!DATA.plan.byCat){ $('planNote').textContent='Upload the production plan to see it here.'; sumEl.innerHTML=''; tb.innerHTML=''; return; }
+  const cats=(Array.isArray(S.cats)?S.cats:Object.keys(DATA.plan.byCat)).filter(c=>DATA.plan.byCat[c]);
+  const n=MAR.length, bom=DATA.bom?DATA.bom.bom:null, rt=DATA.routing?new Set(DATA.routing.ops.map(o=>o.comp)):null;
+  const q=($('planQ').value||'').trim().toUpperCase();
+  const tot=Array(n).fill(0); const sumRows=[]; const body=[];
+  cats.forEach(cat=>{
+    const m=DATA.plan.byCat[cat], codes=Object.keys(m).sort(); const ct=Array(n).fill(0);
+    const rows=[];
+    codes.forEach(code=>{ const v=m[code]; for(let i=0;i<n;i++) ct[i]+=v[i]||0;
+      if(q&&!code.includes(q)) return;
+      const hasB=bom?!!(bom[code]&&bom[code].length):null, hasR=rt?rt.has(code):null;
+      const eqs=[]; if(S.eq&&S.eq[code]&&hasB===false) eqs.push('BOM of '+S.eq[code]); if(S.eqR&&S.eqR[code]&&hasR===false) eqs.push('routing of '+S.eqR[code]);
+      rows.push(`<tr><td class="txt">${esc(cat)}</td><td class="code">${esc(code)}</td>${v.slice(0,n).map(x=>`<td>${n0(x)}</td>`).join('')}<td class="c"><b>${n0(sum(v.slice(0,n)))}</b></td><td class="${hasB===false&&!(S.eq&&S.eq[code])?'over':'ok'}">${hasB==null?'-':hasB?'Yes':(S.eq&&S.eq[code]?'Equivalent':'No')}</td><td class="${hasR===false&&!(S.eqR&&S.eqR[code])?'over':'ok'}">${hasR==null?'-':hasR?'Yes':(S.eqR&&S.eqR[code]?'Equivalent':'No')}</td><td class="txt">${esc(eqs.join('; '))}</td></tr>`); });
+    for(let i=0;i<n;i++) tot[i]+=ct[i];
+    sumRows.push([cat,codes.length,ct]);
+    body.push(rows.join('')+`<tr class="total"><td class="txt"><b>${esc(cat)} total</b></td><td class="txt">${codes.length} models</td>${ct.map(x=>`<td><b>${n0(x)}</b></td>`).join('')}<td class="c"><b>${n0(sum(ct))}</b></td><td></td><td></td><td></td></tr>`);
+  });
+  $('planNote').textContent=(DATA.plan.annual?'Annual plan '+DATA.plan.years[0]+'–'+DATA.plan.years[DATA.plan.years.length-1]:'Monthly plan '+S.year)+' | '+cats.length+' categories | '+sumRows.reduce((t,r)=>t+r[1],0)+' model rows | quantities in pieces.'+((DATA.plan.defaultOff||[]).length?' Switched off by default (not in the plan): '+DATA.plan.defaultOff.filter(c=>!cats.includes(c)).join(', ')+'.':'');
+  const hs=`<thead><tr><th class="txt">Category</th><th>Models</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total</th></tr></thead>`;
+  sumEl.innerHTML=hs+'<tbody>'+sumRows.map(([c,k,a])=>`<tr><td class="txt">${esc(c)}</td><td>${n0(k)}</td>${a.map(x=>`<td>${n0(x)}</td>`).join('')}<td class="c"><b>${n0(sum(a))}</b></td></tr>`).join('')+`<tr class="total"><td class="txt"><b>All categories</b></td><td><b>${n0(sumRows.reduce((t,r)=>t+r[1],0))}</b></td>${tot.map(x=>`<td><b>${n0(x)}</b></td>`).join('')}<td class="c"><b>${n0(sum(tot))}</b></td></tr></tbody>`;
+  tb.innerHTML=`<thead><tr><th class="txt">Category</th><th class="txt">Model</th>${MAR.map(m=>`<th>${m}</th>`).join('')}<th>Total</th><th class="txt">BOM</th><th class="txt">Routing</th><th class="txt">Calculated with</th></tr></thead><tbody>`+body.join('')+'</tbody>';
+}
 function renderPend2(){
   const rt=!!DATA.routing;
   $('pendRtNote').textContent=rt?'':'Upload the routing to run the routing checks.';
@@ -688,6 +724,7 @@ function renderPend(){
 ['pendNR','pendParts'].forEach(id=>$(id).addEventListener('change',e=>{ const x=e.target.dataset&&e.target.dataset.eqr; if(!x) return; const v=e.target.value.trim().toUpperCase(); if(v) S.eqR[x]=v; else delete S.eqR[x]; recompute(); }));
 $('pendDup').addEventListener('change',e=>{ const k=e.target.dataset&&e.target.dataset.dup; if(!k) return; if(e.target.value==='') delete S.dupSel[k]; else S.dupSel[k]=+e.target.value; recompute(); });
 $('pendPartQ').addEventListener('input',()=>renderPend2());
+$('planQ').addEventListener('input',()=>renderPlan());
 $('devLabel').addEventListener('change',e=>{ const d=JSON.parse(localStorage.getItem(DEV_KEY)||'{}'); d.label=e.target.value.trim(); localStorage.setItem(DEV_KEY,JSON.stringify(d)); renderHist(); });
 $('histClear').addEventListener('click',e=>{ const b=e.target; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='Click again to clear'; setTimeout(()=>{ b.dataset.arm=''; b.textContent='Clear history'; },4000); return; } localStorage.removeItem(HIST_KEY); b.dataset.arm=''; b.textContent='Clear history'; renderHist(); });
 $('histCsv').addEventListener('click',()=>{ const q=v=>'"'+String(v).replace(/"/g,'""')+'"'; const rows=[['When','Device','Action','File / item','Details'],...histGet().map(x=>[x.t,x.dev,x.action,x.item,x.detail])]; const blob=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='Capacity_Plan_Simulation_history.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); });
@@ -948,7 +985,7 @@ function recompute(){
       for(let i=0;i<12;i++){ REQM[op.wc][i]+=q[i]*op.mt/60; REQL[op.wc][i]+=q[i]*op.lt/60; }
     });
   }
-  renderPend(); renderPend2();
+  renderPend(); renderPend2(); renderPlan();
   linkLabor();
   MD=computeMdays();
   MH=computeModelHours();
@@ -1542,6 +1579,7 @@ async function buildReport(opts){
   if(ok){
     add('Dashboard',[{title:'Capacity dashboard',note:`Filters: ${D.kind==='lab'?'Labor':'Machine'} | work center ${D.wc} | model ${D.model==='*'?'All models':D.model} | month ${MFULL[D.month]}. The charts are on the web page; this sheet holds the numbers behind them.`},
       {title:'Key figures',grid:kpis('#dKpis')},{title:$('dT1').textContent,chart:0,gap:27,grid:tbl('dTab1')},{title:$('dT2').textContent,chart:1,gap:38,grid:tbl('dTab2')},{title:$('dT3').textContent,grid:topGrid()}]);
+    add('Plan',[{title:'Plan: the production plan used in the calculations',note:$('planNote').textContent},{title:'By category',grid:tbl('planSum')},{title:'All models',grid:tbl('planTable')}]);
     add('Pending',[{title:'Pending: plan models with no BOM',note:'Models of the plan that have no BOM. The equivalent model column is the model used for them in this report.'},{title:'Key figures',grid:kpis('#pendK')},{grid:tbl('pendTable')},{title:'Routing checks',grid:kpis('#pendRtK')},{title:'Plan models with no routing',grid:tbl('pendNR')},{title:'Duplicate routing (same part, same work center)',grid:tbl('pendDup')},{title:'Semi-finished parts with demand but no routing',note:$('pendPartN').textContent,grid:tbl('pendParts')}]);
     add('Machine capacity',[{title:'Machine capacity (hours)',note:head},{grid:tbl('mcTable')}]);
     add('Labor capacity',[{title:'Labor capacity (hours)',note:head},{grid:tbl('labTable')}]);
