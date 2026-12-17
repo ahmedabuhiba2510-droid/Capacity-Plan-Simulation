@@ -107,8 +107,10 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <div class="upc"><h3>Routing (latest)</h3><div class="st" id="st-routing">Not uploaded</div><input type="file" accept=".xlsx,.xlsm,.csv" data-up="routing"></div>
       <div class="upc"><h3>Labor available (HR)</h3><div class="st" id="st-hr">Not uploaded. Optional: only the Labor category tab needs it.</div><input type="file" accept=".xlsx,.xlsm,.csv" data-up="hr"></div>
     </div>
+    <details id="acsBox" style="margin:6px 0 0"><summary style="cursor:pointer;opacity:.75">Advanced: BOM quantity divisor for ACS items (set automatically)</summary>
     <div class="toolbar" style="margin:6px 0 0"><label>ACS components: divide BOM quantity by <input type="number" class="in" id="acsDiv" value="1" min="1" step="1" style="width:110px"></label></div>
-    <div class="note">ACS items (AC stand accessories): the page sets this by itself when it reads the BOM. If the ACS quantities look like per 1000 pieces (as in the raw SAP export) it divides by 1000, otherwise by 1. Change it here only if you know better.</div>
+    <div class="note">ACS items (AC stand accessories): the page reads the BOM and decides this by itself, for every BOM you upload. If the ACS quantities look like per 1000 pieces (as in the raw SAP export) it divides by 1000 (or 100, 10000 ... as the numbers suggest), otherwise by 1. You do not need to touch it; change it only if you know better.</div>
+    </details>
     <div class="stats" id="stats"></div>
     <div class="note">Plan: a sheet with a "code", "Technical" or "Model No" column and 12 monthly columns. An annual plan is also understood: a "Model" column with year columns such as "2027 Q" … "2031 Q" (sheets such as Data, TTL, Sheet1, Price are ignored); then every table and chart shows one column per year. If the workbook has a "Total Plan" sheet it is used alone, otherwise all plan sheets are added. BOM: Material, Component and Component quantity. Routing: Material, Work Center and either Machine/Labor columns or SAP Activity Type / Standard Value pairs (first pair = labor, second = machine, in minutes per piece). Labor available (optional): an HR export with Cost Center, Work Contract and Position columns; only direct labor (مباشر) rows are counted. Without it every tab works except Labor category.</div>
   </div>
@@ -773,7 +775,8 @@ function parseBom(wb){
     if(lines){
       const acs=[]; Object.values(bom).forEach(l=>l.forEach(x=>{ if(x.c.startsWith('ACS') && x.q>0) acs.push(x.q); }));
       acs.sort((a,b)=>a-b);
-      const acsDiv = acs.length>=5 && acs[Math.floor(acs.length/2)]>=100 ? 1000 : 1;   // ACS quantities written per 1000 parents
+      const acsMed = acs.length>=5 ? acs[Math.floor(acs.length/2)] : 0;
+      const acsDiv = acsMed>=100 ? Math.pow(10,Math.floor(Math.log10(acsMed))) : 1;   // ACS quantities written per 1000 parents
       return {bom, lines, parents:Object.keys(bom).length, sheet:name, acsDiv, types, groups, hasTypes:Object.keys(types).length>0};
     }
   }
@@ -912,7 +915,7 @@ async function handleUpload(kind,file,silent){
     if(!res){ DATA[kind]=null; setStatus(id,'No matching table found in '+file.name+'.','err'); recompute(); return; }
     DATA[kind]=res; res.fileName=file.name; res.fileSize=file.size;
     if(kind==='plan') S.cats=null;   // a new plan: start again from the default categories (so new tabs are always included)
-    if(kind==='bom'){ S.acsManual=false; S.acsDiv=res.acsDiv||1; $('acsDiv').value=S.acsDiv; }
+    if(kind==='bom'){ S.acsManual=false; S.acsDiv=res.acsDiv||1; { const bx=document.getElementById('acsBox'); if(bx) bx.open=S.acsDiv>1; } $('acsDiv').value=S.acsDiv; }
     if(kind==='plan') setStatus(id,res.models+' models from '+res.sheets.join(', ')+(res.annual?' (annual plan '+res.years[0]+'–'+res.years[res.years.length-1]+')':' (year '+res.year+')'),'ok');
     if(kind==='bom') setStatus(id,res.parents+' parent items, '+res.lines+' BOM lines ('+res.sheet+')'+(res.acsDiv>1?'. ACS quantities look like per '+res.acsDiv+' pieces, so they are divided by '+res.acsDiv+' (see the setting below).':''),'ok');
     if(kind==='routing') setStatus(id,res.ops.length+' routing lines ('+res.sheet+')','ok');
@@ -1268,7 +1271,7 @@ function renderAvail(){
   $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
   const maxPpl=Math.max(100,LWCS.reduce((t,c)=>t+(S.wc[c].lb||0),0));
   const crazy=wr.filter(x=>x.r>maxPpl);
-  $('avWarn').innerHTML=crazy.length?'<b>Check the data:</b> '+crazy.map(x=>esc(x.c)+' needs '+n0(x.r)+' people').join(', ')+'. That is more than the whole plant has. ACS divisor now = '+S.acsDiv+'. Usual cause: a BOM quantity written per 1000 pieces (see the ACS setting in Inputs), or a wrong routing time.':'';
+  $('avWarn').innerHTML=crazy.length?'<b>Check the data.</b> '+crazy.map(x=>'<b>'+esc(x.c)+'</b>'+(WCNAME[x.c]?' ('+esc(WCNAME[x.c])+')':'')+' alone needs about <b>'+n0(x.r)+' people</b>').join('; ')+'. This is the <b>average number of people over the whole selected period</b> ('+esc(scopeLabel())+'): required labor hours ÷ (shift hours × working days). The whole plant has only <b>'+n0(maxPpl)+' direct people</b> in total, so one work center needs more than the entire plant. If the plan and the times are right, this is a real labor shortage. If it looks too big, check the routing labor minutes of the big models, and the BOM quantities'+(S.acsDiv>1?' (ACS quantities were already divided by '+S.acsDiv+' automatically)':'')+'.':'';
   $('avWarn').style.display=crazy.length?'block':'none';
   const need=x=>Math.ceil(x.r-0.0001);
   const TR=wr.reduce((t,x)=>t+x.r,0), TA=wr.reduce((t,x)=>t+x.a,0), TN=wr.reduce((t,x)=>t+need(x),0);
