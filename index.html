@@ -205,7 +205,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <label><input type="checkbox" id="mcOver"> Overloaded only</label>
   </div>
   <div class="tablewrap"><table id="mcTable"></table></div>
-  <div class="note">Required = Σ(component qty × machine time) ÷ 60. Available = machines × shifts × shift hours × working days × OEE.</div>
+  <div class="note">Required = Σ(component qty × machine time) ÷ 60 ÷ OEE. Available = machines × shifts × shift hours × working days.</div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>Demand per part:</b> each finished model's monthly plan is multiplied through the BOM (quantity of each component per parent, all levels) to give the monthly quantity of every component. ACS quantities are first divided by the ACS divisor (set in Inputs).</li>
