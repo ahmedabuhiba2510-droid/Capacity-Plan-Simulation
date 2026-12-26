@@ -265,7 +265,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <div class="kpis" id="kpis"></div>
   <div id="avWarn" class="card" style="display:none;border-color:var(--over);color:var(--over)"></div>
   <div class="card"><h2>Machines: hours required vs available</h2><div class="tablewrap"><table id="avMc"></table></div></div>
-  <div class="card"><h2>Labor: people required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Required people = required labor hours ÷ (shift hours × working days). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px" id="avLabT">Labor by work center: people required vs available</h2><div class="note" id="avLabN"></div><div class="tablewrap"><table id="avLabWc"></table></div><div id="avLabSum" class="note" style="font-size:13px;font-weight:600"></div></div>
+  <div class="card"><h2>Labor: hours and people, required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Hours rows are labor hours of all work centers (not machine hours). Load % = required ÷ available. People = labor hours ÷ (shift hours × working days of the column). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px" id="avLabT">Labor by work center: people required vs available</h2><div class="note" id="avLabN"></div><div class="tablewrap"><table id="avLabWc"></table></div><div id="avLabSum" class="note" style="font-size:13px;font-weight:600"></div></div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>Machines (hours)</b>: the sum over all work centers of the required and available machine hours of the Machine capacity tab, per month and for the period.</li>
@@ -1261,11 +1261,15 @@ function renderAvail(){
   const wdS=sumS(WD), den=i=>S.shiftH*WD[i], pf=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
   const pm=X=>X.map((v,i)=>WD[i]>0?v/den(i):0), pt=X=>wdS>0?sumS(X)/(S.shiftH*wdS):0;
   const LR=pm(lr), LA=pm(la), tR=pt(lr), tA=pt(la);
-  $('avLab').innerHTML=`<thead><tr><th class="txt">Item (people)</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Period</th></tr></thead><tbody>
-    <tr><td class="txt">Required</td>${sc.map(i=>`<td>${pf(LR[i])}</td>`).join('')}<td class="c">${pf(tR)}</td></tr>
-    <tr><td class="txt">Available</td>${sc.map(i=>`<td>${pf(LA[i])}</td>`).join('')}<td class="c">${pf(tA)}</td></tr>
-    <tr><td class="txt">Difference</td>${sc.map(i=>`<td class="${LA[i]-LR[i]<-0.05?'over':'ok'}">${pf(LA[i]-LR[i])}</td>`).join('')}<td class="c ${tA-tR<-0.05?'over':'ok'}">${pf(tA-tR)}</td></tr>
-    <tr><td class="txt">Load %</td>${sc.map(i=>`<td class="${cls(load(LR[i],LA[i]))}">${lp(load(LR[i],LA[i]))}</td>`).join('')}<td class="c">${lp(load(tR,tA))}</td></tr></tbody>`;
+  { const per=(DATA.plan&&DATA.plan.annual)?'Year':'Month';
+    const cl=(v)=>v<-0.05?'over':'ok';
+    $('avLab').innerHTML=`<thead><tr><th class="txt">Item</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Period</th></tr></thead><tbody>
+    <tr><td class="txt">Required labor hours</td>${sc.map(i=>`<td>${n0(lr[i])}</td>`).join('')}<td class="c">${n0(sumS(lr))}</td></tr>
+    <tr><td class="txt">Available labor hours</td>${sc.map(i=>`<td>${n0(la[i])}</td>`).join('')}<td class="c">${n0(sumS(la))}</td></tr>
+    <tr><td class="txt">Load % (required ÷ available)</td>${sc.map(i=>`<td class="${cls(load(lr[i],la[i]))}">${lp(load(lr[i],la[i]))}</td>`).join('')}<td class="c">${lp(load(sumS(lr),sumS(la)))}</td></tr>
+    <tr><td class="txt">Available direct labor (people)</td>${sc.map(i=>`<td>${n0(LA[i])}</td>`).join('')}<td class="c">${n0(tA)}</td></tr>
+    <tr><td class="txt">Required direct labor (people)</td>${sc.map(i=>`<td>${n0(LR[i])}</td>`).join('')}<td class="c">${n0(tR)}</td></tr>
+    <tr><td class="txt">Difference (people)</td>${sc.map(i=>`<td class="${cl(LA[i]-LR[i])}">${n0(LA[i]-LR[i])}</td>`).join('')}<td class="c ${cl(tA-tR)}">${n0(tA-tR)}</td></tr></tbody>`; }
   const wr=LWCS.map(c=>{ const m=pm(RL(c)); let pk=0,pi=-1; sc.forEach(i=>{ if(m[i]>pk){ pk=m[i]; pi=i; } }); return {c,r:pt(RL(c)),a:pt(avL(c)),pk,pm:pi>=0?MAR[pi]:'—'}; }).filter(x=>x.r>0.0001||x.a>0);
   $('avLabT').textContent='Labor by work center: people required vs available ('+scopeLabel()+')';
   $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
