@@ -169,7 +169,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
       <button type="button" id="dReset">Reset filters</button>
     </div>
     <div class="kpis" id="dKpis"></div>
-    <div class="note">Columns = required hours, machine or labor (the red part is the excess over what is available). Black line = available hours. Click a month, a work center bar or a model row to filter the other views. A model filter shows that model's required hours against the full available hours of the work center. Required includes the OEE set per work center.</div>
+    <div class="note">Columns = required hours, machine or labor (the red part is the excess over what is available). Black line = available hours. Click a month, a work center bar or a model row to filter the other views. A model filter shows that model's required hours against the full available hours of the work center. Available includes the OEE set per work center.</div>
   </div>
   <div class="card">
     <h2 id="dT1"></h2>
@@ -190,9 +190,9 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li>The dashboard shows the same numbers as the Machine capacity or Labor capacity tab (switch with the Machine / Labor buttons), for one work center and one month at a time.</li>
-      <li><b>Required</b> = machine (or labor) hours needed by the plan at that work center, including the OEE factor. <b>Available</b> = hours the work center can give in the month (see the Machine capacity and Labor capacity tabs).</li>
+      <li><b>Required</b> = machine (or labor) hours needed by the plan at that work center (standard hours, without OEE). <b>Available</b> = hours the work center can give in the month × OEE (see the Machine capacity and Labor capacity tabs).</li>
       <li><b>Blue part of a column</b> = required hours that fit inside the available hours. <b>Red part</b> = required hours over the available hours (the excess). <b>Black line</b> = available hours. <b>Load %</b> = Required ÷ Available.</li>
-      <li><b>Model filter:</b> a model's required hours = its monthly plan quantity × the routing hours one finished unit needs at that work center (all its components, through the BOM) ÷ OEE. It is compared with the full available hours of the work center.</li>
+      <li><b>Model filter:</b> a model's required hours = its monthly plan quantity × the routing hours one finished unit needs at that work center (all its components, through the BOM). It is compared with the full available hours of the work center.</li>
       <li>Click a month, a work center or a model to filter the other views. In Labor mode, hours are labor hours.</li>
     </ul>
   </details>
@@ -205,13 +205,13 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <label><input type="checkbox" id="mcOver"> Overloaded only</label>
   </div>
   <div class="tablewrap"><table id="mcTable"></table></div>
-  <div class="note">Required = Σ(component qty × machine time) ÷ 60 ÷ OEE. Available = machines × shifts × shift hours × working days.</div>
+  <div class="note">Required = Σ(component qty × machine time) ÷ 60. Available = machines × shifts × shift hours × working days × OEE.</div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>Demand per part:</b> each finished model's monthly plan is multiplied through the BOM (quantity of each component per parent, all levels) to give the monthly quantity of every component. ACS quantities are first divided by the ACS divisor (set in Inputs).</li>
-      <li><b>Required machine hours</b> (work center, month) = sum over the routing lines of that work center of [component quantity × machine minutes per piece ÷ 60] ÷ OEE. The routing gives two standard values per line: the first is labor minutes, the second is machine minutes.</li>
-      <li><b>OEE</b> is entered per work center in Inputs (100% = no loss). Dividing by OEE raises the required hours to cover losses.</li>
-      <li><b>Available machine hours</b> = machines × shifts × shift hours × working days of the month.</li>
+      <li><b>Required machine hours</b> (work center, month) = sum over the routing lines of that work center of [component quantity × machine minutes per piece ÷ 60]. OEE is not included. The routing gives two standard values per line: the first is labor minutes, the second is machine minutes.</li>
+      <li><b>OEE</b> is entered per work center in Inputs (100% = no loss). It is used in the available hours only: multiplying by OEE lowers the available hours to cover losses. The required hours do not change with OEE.</li>
+      <li><b>Available machine hours</b> = machines × shifts × shift hours × working days of the month × OEE.</li>
       <li><b>Working days</b> = days of the month minus Fridays and Saturdays minus the ticked holidays; you can override the number per month in Inputs.</li>
       <li><b>Difference</b> = Available − Required (negative = short). <b>Load %</b> = Required ÷ Available: above 100% red (overloaded), 85–100% amber, below 85% green; 'no capacity' means hours are required but none are available.</li>
       <li>The Total column and the Total block add the months of the chosen period (Inputs → Simulation period).</li>
@@ -226,14 +226,14 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
     <label><input type="checkbox" id="labOver"> Overloaded only</label>
   </div>
   <div class="tablewrap"><table id="labTable"></table></div>
-  <div class="note">Required = Σ(component qty × labor time) ÷ 60 ÷ OEE. Available = workers × shift hours × working days. Shifts are not applied to labor.</div>
+  <div class="note">Required = Σ(component qty × labor time) ÷ 60. Available = workers × shift hours × working days × OEE. Shifts are not applied to labor.</div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>Demand per part:</b> each finished model's monthly plan is multiplied through the BOM (quantity of each component per parent, all levels) to give the monthly quantity of every component. ACS quantities are first divided by the ACS divisor (set in Inputs).</li>
-      <li><b>Required labor hours</b> = sum over the routing lines of [component quantity × labor minutes per piece ÷ 60] ÷ OEE.</li>
-      <li><b>Available labor hours</b> = technicians on the work center × shift hours × working days of the month. Technicians is the total number of people (it is not multiplied by shifts).</li>
+      <li><b>Required labor hours</b> = sum over the routing lines of [component quantity × labor minutes per piece ÷ 60]. OEE is not included.</li>
+      <li><b>Available labor hours</b> = technicians on the work center × shift hours × working days of the month × OEE. Technicians is the total number of people (it is not multiplied by shifts).</li>
       <li><b>Difference</b> and <b>Load %</b> work as in the Machine capacity tab.</li>
-      <li><b>People table (second table of each work center):</b> required people = required labor hours ÷ (shift hours × working days of the month); available people = available hours ÷ (shift hours × working days) = technicians; difference = available − required (negative = people short). The Total column uses the whole period.</li>
+      <li><b>People table (second table of each work center):</b> required people = required labor hours ÷ (shift hours × working days of the month × OEE), because one person gives that many productive hours; available people = technicians (the real headcount); difference = available − required (negative = people short). The Total column uses the whole period.</li>
       <li><b>Technicians per work center</b> come from the Inputs tab (see the Availability tab for how they are filled and changed).</li>
     </ul>
   </details>
@@ -265,11 +265,11 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <div class="kpis" id="kpis"></div>
   <div id="avWarn" class="card" style="display:none;border-color:var(--over);color:var(--over)"></div>
   <div class="card"><h2>Machines: hours required vs available</h2><div class="tablewrap"><table id="avMc"></table></div></div>
-  <div class="card"><h2>Labor: hours and people, required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Hours rows are labor hours of all work centers (not machine hours). Load % = required ÷ available. People = labor hours ÷ (shift hours × working days of the column). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px" id="avLabT">Labor by work center: people required vs available</h2><div class="note" id="avLabN"></div><div class="tablewrap"><table id="avLabWc"></table></div><div id="avLabSum" class="note" style="font-size:13px;font-weight:600"></div></div>
+  <div class="card"><h2>Labor: hours and people, required vs available</h2><div class="tablewrap"><table id="avLab"></table></div><div class="note">Hours rows are labor hours of all work centers (not machine hours). Load % = required ÷ available. Available hours include OEE. Required people = required labor hours ÷ (shift hours × working days of the column × OEE). Available people = workers entered per work center. A negative difference is how many people you are short.</div><h2 style="margin-top:16px" id="avLabT">Labor by work center: people required vs available</h2><div class="note" id="avLabN"></div><div class="tablewrap"><table id="avLabWc"></table></div><div id="avLabSum" class="note" style="font-size:13px;font-weight:600"></div></div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>Machines (hours)</b>: the sum over all work centers of the required and available machine hours of the Machine capacity tab, per month and for the period.</li>
-      <li><b>Labor (people)</b>: required people = required labor hours ÷ (shift hours × working days); available people = technicians entered per work center. Months are shown one by one; the Period column is the average over the selected period (hours of the period ÷ (shift hours × working days of the period)).</li>
+      <li><b>Labor (people)</b>: required people = required labor hours ÷ (shift hours × working days × OEE); available people = technicians entered per work center. Months are shown one by one; the Period column is the average over the selected period (hours of the period ÷ (shift hours × working days of the period × OEE)).</li>
       <li><b>By work center:</b> same average per work center. <b>Peak month</b> is the month of the period that needs the most people. <b>People needed (average, per period)</b> = average required people over the selected period, shown as a whole person per work center; the Total adds those rounded numbers.</li>
       <li><b>Technicians per work center:</b> the HR file and the routing both carry the cost-center code, which links them. A cost center with one work center gives it the cost center's HR headcount. A cost center with several work centers is split between them by required labor hours (whole people, amber numbers) until you type your own numbers. You can also change a cost center's total. 'allocated X of N' in Inputs checks that the technicians add up to the cost center total.</li>
       <li><b>Load %</b> = Required ÷ Available. A red box appears when a work center needs more people than the whole plant has, which usually means a wrong BOM quantity or routing time.</li>
@@ -280,7 +280,7 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
   <div id="catBlocks"></div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
-      <li>Same calculation as the Machine capacity tab (BOM explosion, routing machine minutes ÷ 60, ÷ OEE) but using the plan of one category at a time (the plan sheets or the category column).</li>
+      <li>Same calculation as the Machine capacity tab (BOM explosion, routing machine minutes ÷ 60, without OEE) but using the plan of one category at a time (the plan sheets or the category column).</li>
       <li>Each block shows the required machine hours per work center and month for that category alone; the category blocks add up to the total required hours of the Machine capacity tab.</li>
       <li>Tick or untick categories in Inputs → Categories to choose which plans count in all tabs.</li>
     </ul>
@@ -289,12 +289,12 @@ select.in{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radiu
 <section class="panel" id="p-eu">
   <div class="kpis" id="euK"></div>
   <div class="card"><h2>EU: Equipment Utilization</h2>
-    <div class="note">EU = planned loading hours ÷ total calendar hours × 100. Planned loading hours are the required machine hours of the plan, including OEE, as in the Machine capacity tab. Calendar hours = machines × 24 × calendar days of the month, holidays and weekends included.</div>
+    <div class="note">EU = planned loading hours ÷ total calendar hours × 100. Planned loading hours are the required machine hours of the plan, without OEE, as in the Machine capacity tab. Calendar hours = machines × 24 × calendar days of the month, holidays and weekends included.</div>
     <div class="tablewrap"><table id="euTable"></table></div></div>
   <details class="card info"><summary><b>Info: how these numbers are calculated</b></summary>
     <ul class="infol">
       <li><b>EU (Equipment Utilization)</b> = planned loading hours ÷ calendar hours.</li>
-      <li><b>Planned loading hours</b> = required machine hours of the plan including OEE (standard hours ÷ OEE), as in the Machine capacity tab.</li>
+      <li><b>Planned loading hours</b> = required machine hours of the plan (standard hours, without OEE), as in the Machine capacity tab.</li>
       <li><b>Calendar hours</b> = machines × 24 × calendar days of the month (holidays and weekends count). Machines is entered per work center in Inputs.</li>
       <li>Colours: above 100% red, 80–100% amber, below 80% green. The total row is the sum of hours over the sum of calendar hours, not an average of percentages.</li>
       <li>TEEP is EU after taking away the planned maintenance and repair hours (see the TEEP tab).</li>
@@ -1074,11 +1074,15 @@ function workDays(){
 }
 function mntOf(c){ const w=S.wc[c]; return (w&&w.mntSet&&w.mnt>=0&&w.mnt<1)?w.mnt:S.mntAll; }   // own value if typed for this work center, else the value set for all machines
 function oeeOf(c){ const o=S.wc[c].oee; return o>0?o:1; }
-// Required hours are divided by OEE (Excel style: availability stays at 100%, the requirement carries the OEE factor).
-function RM(c){ const f=oeeOf(c); return REQM[c].map(v=>v/f); }
-function RL(c){ if(POOL[c]){ const t=zeros(); POOL[c].forEach(w=>RL(w).forEach((v,i)=>t[i]+=v)); return t; } const f=oeeOf(c); return REQL[c].map(v=>v/f); }
-function avM(c){ const s=S.wc[c]; return WD.map(d=>s.mc*s.sh*S.shiftH*d); }
-function avL(c){ const s=S.wc[c]; return WD.map(d=>s.lb*S.shiftH*d); }
+// OEE lowers the available hours. Required hours are the standard hours of the plan and do not carry OEE.
+function RM(c){ return REQM[c].slice(); }
+function RL(c){ if(POOL[c]){ const t=zeros(); POOL[c].forEach(w=>RL(w).forEach((v,i)=>t[i]+=v)); return t; } return REQL[c].slice(); }
+function avM(c){ const s=S.wc[c], f=oeeOf(c); return WD.map(d=>s.mc*s.sh*S.shiftH*d*f); }
+// people: headcount is shown as entered; one person gives (shift hours x working days x OEE) productive hours, so the people needed are required hours / that
+function RLP(c){ if(POOL[c]){ const t=zeros(); POOL[c].forEach(w=>RLP(w).forEach((v,i)=>t[i]+=v)); return t; } const f=oeeOf(c); return REQL[c].map(v=>v/f); }
+function avLP(c){ const s=S.wc[c]; return WD.map(d=>s.lb*S.shiftH*d); }
+function avL(c){ const h=avLP(c); if(!POOL[c]){ const f=oeeOf(c); return h.map(v=>v*f); }
+  const r=RL(c), p=RLP(c), all=sum(p)>0?sum(r)/sum(p):1; return h.map((v,i)=>v*(p[i]>0?r[i]/p[i]:all)); }   // shared labor pool: OEE weighted by the hours of its work centers
 function load(r,a){ if(a>0) return r/a; return r>0?Infinity:null; }
 function cls(l){ if(l==null) return 'na'; if(l===Infinity) return 'nocap'; if(l>1) return 'over'; if(l>0.85) return 'high'; return 'ok'; }
 function lp(l){ if(l==null) return '—'; if(l===Infinity) return 'no capacity'; return Math.round(l*100)+'%'; }
@@ -1203,15 +1207,15 @@ function capTable(kind){
   const rows=(isM?WCS:LWCS).map(c=>{
     const rq = isM ? RM(c) : RL(c);
     const av = isM ? avM(c) : avL(c);
-    const have = null;
+    const have = null, rp = isM ? null : RLP(c), ap = isM ? null : avLP(c);
     const tr = sumS(rq);
     const ta = sumS(av);
-    return {c,rq,av,have,tr,ta,yl:load(tr,ta)};
+    return {c,rq,av,have,tr,ta,rp,ap,yl:load(tr,ta)};
   }).filter(r=>!q||r.c.toLowerCase().includes(q))
     .filter(r=>!onlyOver||r.yl===Infinity||r.yl>1);
   const head=`<thead><tr><th class="txt">Work center</th><th class="txt">Metric</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Total</th></tr></thead>`;
   const wcLabel=c=>esc(disp(c))+(WCNAME[c]?'<br><span style="font-weight:400;font-size:11px;opacity:.75">'+esc(WCNAME[c])+'</span>':'');
-  const block=(label, rq, av, tr, ta, extraCls, have)=>{
+  const block=(label, rq, av, tr, ta, extraCls, have, rp, ap)=>{
     const diff=sc.map(i=>av[i]-rq[i]);
     const lo=sc.map(i=>load(rq[i],av[i]));
     const td=(v,c='')=>`<td class="${c}">${v}</td>`;
@@ -1224,7 +1228,7 @@ function capTable(kind){
     lines.push(`<td class="txt">Load %</td>${sc.map((i,k)=>td(lp(lo[k]),cls(lo[k]))).join('')}${td(lp(yl),'c '+cls(yl))}`);
     if(!isM){   // second table: the same work center in people (hours / (shift hours x working days))
       const den=i=>S.shiftH*WD[i], P=x=>sc.map(i=>den(i)>0?x[i]/den(i):0), wS=S.shiftH*sumS(WD);
-      const pr=P(rq), pa=P(av), tpr=wS>0?tr/wS:0, tpa=wS>0?ta/wS:0, pf1=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
+      const pr=P(rp), pa=P(ap), tpr=wS>0?sumS(rp)/wS:0, tpa=wS>0?sumS(ap)/wS:0, pf1=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
       lines.push(`<td class="txt" style="border-top:2px solid var(--line);font-weight:600">Required (people)</td>${pr.map(v=>td(pf1(v)).replace('<td class="">','<td style="border-top:2px solid var(--line)">')).join('')}${td(pf1(tpr),'c')}`);
       lines.push(`<td class="txt">Available (people)</td>${pa.map(v=>td(pf1(v))).join('')}${td(pf1(tpa),'c')}`);
       lines.push(`<td class="txt">Difference (people)</td>${pr.map((v,k)=>td(pf1(pa[k]-v),pa[k]-v<-0.05?'over':'ok')).join('')}${td(pf1(tpa-tpr),'c '+(tpa-tpr<-0.05?'over':'ok'))}`);
@@ -1233,12 +1237,13 @@ function capTable(kind){
       ? `<tr class="${extraCls}"><td class="code" rowspan="${lines.length}">${label}</td>${cells}</tr>`
       : `<tr class="${extraCls}">${cells}</tr>`).join('');
   };
-  const body=rows.map(r=>block(wcLabel(r.c),r.rq,r.av,r.tr,r.ta,'grp',r.have)).join('');
-  const tRq=zeros(), tAv=zeros();
+  const body=rows.map(r=>block(wcLabel(r.c),r.rq,r.av,r.tr,r.ta,'grp',r.have,r.rp,r.ap)).join('');
+  const tRq=zeros(), tAv=zeros(), tRp=zeros(), tAp=zeros();
+  if(!isM) rows.forEach(r=>{ r.rp.forEach((v,i)=>tRp[i]+=v); r.ap.forEach((v,i)=>tAp[i]+=v); });
   rows.forEach(r=>{ r.rq.forEach((v,i)=>tRq[i]+=v); r.av.forEach((v,i)=>tAv[i]+=v); });
   const tTr=rows.reduce((s,r)=>s+r.tr,0), tTa=rows.reduce((s,r)=>s+r.ta,0);
   const tHave=null;
-  const totalBlock=rows.length ? block(esc('Total ('+rows.length+')'),tRq,tAv,tTr,tTa,'total',tHave) : '';
+  const totalBlock=rows.length ? block(esc('Total ('+rows.length+')'),tRq,tAv,tTr,tTa,'total',tHave,tRp,tAp) : '';
   $(isM?'mcTable':'labTable').innerHTML=head+`<tbody>${body||'<tr><td colspan="'+(3+sc.length)+'" class="empty">No results</td></tr>'}${totalBlock}</tbody>`;
 }
 
@@ -1260,7 +1265,8 @@ function renderAvail(){
   // labor availability in people (hours / (shift hours x working days))
   const wdS=sumS(WD), den=i=>S.shiftH*WD[i], pf=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
   const pm=X=>X.map((v,i)=>WD[i]>0?v/den(i):0), pt=X=>wdS>0?sumS(X)/(S.shiftH*wdS):0;
-  const LR=pm(lr), LA=pm(la), tR=pt(lr), tA=pt(la);
+  const lrP=zeros(), laP=zeros(); LWCS.forEach(c=>{ RLP(c).forEach((v,i)=>lrP[i]+=v); avLP(c).forEach((v,i)=>laP[i]+=v); });
+  const LR=pm(lrP), LA=pm(laP), tR=pt(lrP), tA=pt(laP);
   { const per=(DATA.plan&&DATA.plan.annual)?'Year':'Month';
     const cl=(v)=>v<-0.05?'over':'ok';
     $('avLab').innerHTML=`<thead><tr><th class="txt">Item</th>${sc.map(i=>`<th>${MAR[i]}</th>`).join('')}<th>Period</th></tr></thead><tbody>
@@ -1270,12 +1276,12 @@ function renderAvail(){
     <tr><td class="txt">Available direct labor (people)</td>${sc.map(i=>`<td>${n0(LA[i])}</td>`).join('')}<td class="c">${n0(tA)}</td></tr>
     <tr><td class="txt">Required direct labor (people)</td>${sc.map(i=>`<td>${n0(LR[i])}</td>`).join('')}<td class="c">${n0(tR)}</td></tr>
     <tr><td class="txt">Difference (people)</td>${sc.map(i=>`<td class="${cl(LA[i]-LR[i])}">${n0(LA[i]-LR[i])}</td>`).join('')}<td class="c ${cl(tA-tR)}">${n0(tA-tR)}</td></tr></tbody>`; }
-  const wr=LWCS.map(c=>{ const m=pm(RL(c)); let pk=0,pi=-1; sc.forEach(i=>{ if(m[i]>pk){ pk=m[i]; pi=i; } }); return {c,r:pt(RL(c)),a:pt(avL(c)),pk,pm:pi>=0?MAR[pi]:'—'}; }).filter(x=>x.r>0.0001||x.a>0);
+  const wr=LWCS.map(c=>{ const m=pm(RLP(c)); let pk=0,pi=-1; sc.forEach(i=>{ if(m[i]>pk){ pk=m[i]; pi=i; } }); return {c,r:pt(RLP(c)),a:pt(avLP(c)),pk,pm:pi>=0?MAR[pi]:'—'}; }).filter(x=>x.r>0.0001||x.a>0);
   $('avLabT').textContent='Labor by work center: people required vs available ('+scopeLabel()+')';
-  $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
+  $('avLabN').textContent='Each number is the average number of people over the selected period: required labor hours of the period ÷ (shift hours × working days of the period × OEE). Change the period in the Inputs tab (full year, a quarter or one month). The peak column shows the busiest month of the period.';
   const maxPpl=Math.max(100,LWCS.reduce((t,c)=>t+(S.wc[c].lb||0),0));
   const crazy=wr.filter(x=>x.r>maxPpl);
-  $('avWarn').innerHTML=crazy.length?'<b>Check the data.</b> '+crazy.map(x=>'<b>'+esc(x.c)+'</b>'+(WCNAME[x.c]?' ('+esc(WCNAME[x.c])+')':'')+' alone needs about <b>'+n0(x.r)+' people</b>').join('; ')+'. This is the <b>average number of people over the whole selected period</b> ('+esc(scopeLabel())+'): required labor hours ÷ (shift hours × working days). The whole plant has only <b>'+n0(maxPpl)+' direct people</b> in total, so one work center needs more than the entire plant. If the plan and the times are right, this is a real labor shortage. If it looks too big, check the routing labor minutes of the big models, and the BOM quantities'+(S.acsDiv>1?' (ACS quantities were already divided by '+S.acsDiv+' automatically)':'')+'.':'';
+  $('avWarn').innerHTML=crazy.length?'<b>Check the data.</b> '+crazy.map(x=>'<b>'+esc(x.c)+'</b>'+(WCNAME[x.c]?' ('+esc(WCNAME[x.c])+')':'')+' alone needs about <b>'+n0(x.r)+' people</b>').join('; ')+'. This is the <b>average number of people over the whole selected period</b> ('+esc(scopeLabel())+'): required labor hours ÷ (shift hours × working days × OEE). The whole plant has only <b>'+n0(maxPpl)+' direct people</b> in total, so one work center needs more than the entire plant. If the plan and the times are right, this is a real labor shortage. If it looks too big, check the routing labor minutes of the big models, and the BOM quantities'+(S.acsDiv>1?' (ACS quantities were already divided by '+S.acsDiv+' automatically)':'')+'.':'';
   $('avWarn').style.display=crazy.length?'block':'none';
   const need=x=>Math.ceil(x.r-0.0001);
   const TR=wr.reduce((t,x)=>t+x.r,0), TA=wr.reduce((t,x)=>t+x.a,0), TN=wr.reduce((t,x)=>t+need(x),0);
@@ -1676,7 +1682,6 @@ function catMachineHours(){
       (usedIn[c]=usedIn[c]||[]).push({p,q});
     }
   }
-  const oeeW=c=>{ const o=S.wc[c]&&S.wc[c].oee; return o>0?o:1; };
   Object.keys(DATA.plan.byCat).forEach(cat=>{
     const plan=DATA.plan.byCat[cat];
     const memo={};
@@ -1692,7 +1697,7 @@ function catMachineHours(){
     const wc={};
     ROPS.forEach(o=>{
       const d=dem(o.comp,new Set());
-      const f=o.mt/60/oeeW(o.wc);
+      const f=o.mt/60;
       wc[o.wc]=(wc[o.wc]||zeros()).map((v,i)=>v+d[i]*f);
     });
     out[cat]=wc;
@@ -1764,7 +1769,7 @@ function reqFor(c,model,i){
   if(model==='*') return reqAll(c)[i];
   if(POOL[c]) return POOL[c].reduce((t,w)=>t+reqFor(w,model,i),0);
   const p=DATA.plan&&DATA.plan.plan[model], src=isLab()?MHL:MH, h=src[model]&&src[model][c];
-  return (p&&h) ? (p[i]||0)*h/oeeOf(c) : 0;
+  return (p&&h) ? (p[i]||0)*h : 0;
 }
 function niceMax(v){ const p=Math.pow(10,Math.floor(Math.log10(v))), f=v/p; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p; }
 // stacked columns (blue within available, red over available) + available as a black mark/line
